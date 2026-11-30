@@ -1145,7 +1145,7 @@ namespace CorbolPrompt
             tbFav.Text = "★ " + L.T("Preferiti", "Favorites");
             tbFav.ToolTipText = L.T("Comandi salvati (Ctrl+Maiusc+P)", "Saved commands (Ctrl+Shift+P)");
             tbAi.Text = "✦ " + L.T("Assistente", "Assistant");
-            tbAi.ToolTipText = L.T("Mostra o nasconde l'assistente (Ctrl+Maiusc+A)", "Show or hide the assistant (Ctrl+Shift+A)");
+            UpdateWebDot();
             more.ToolTipText = Updater.Version != null ? L.F("Menu · è disponibile CorbolPrompt {0}", "Menu · CorbolPrompt {0} is available", Updater.Version) : L.T("Menu", "Menu");
             more.Text = Updater.Version != null ? "⋯ •" : "⋯";
             more.DropDownItems.Clear();
@@ -1450,6 +1450,19 @@ namespace CorbolPrompt
         {
             using (var f = new AiSettingsForm()) f.ShowDialog(this);
             UpdateService();
+            UpdateWebDot();
+            foreach (var t in Tabs) if (t.Chat != null && t.History.Count == 0) Welcome(t);   // la nota su internet segue l'impostazione
+        }
+
+        // Ricerca su internet attiva: pallino verde sul pulsante Assistente (e nel suggerimento)
+        void UpdateWebDot()
+        {
+            bool web = AiSettings.WebActive;
+            tbAi.Image = web ? AiWeb.Dot(S(10)) : null;
+            tbAi.ImageScaling = ToolStripItemImageScaling.None;
+            tbAi.TextImageRelation = TextImageRelation.TextBeforeImage;
+            tbAi.ToolTipText = L.T("Mostra o nasconde l'assistente (Ctrl+Maiusc+A)", "Show or hide the assistant (Ctrl+Shift+A)")
+                             + (web ? "\n" + AiWeb.Tip : "");
         }
 
         void ToggleAssistant()
@@ -1492,6 +1505,20 @@ namespace CorbolPrompt
                       "Ask me about Lisp: \"write a function that counts the words in a file\", \"what does loop do?\", \"why this error?\". You run the code I suggest with a click.\n")
                 : L.T("Chiedimi un comando o di spiegare quello che vedi: \"come trovo i file più grandi di 1 GB?\", \"cosa vuol dire questo errore?\", \"crea un repository git qui\". I comandi che propongo li esegui tu, con un clic.\n",
                       "Ask me for a command or to explain what you see: \"how do I find files larger than 1 GB?\", \"what does this error mean?\", \"create a git repository here\". You run the commands I suggest, with a click.\n"));
+            if (AiSettings.WebActive)
+                c.AppendText("\n" + AiWeb.Welcome + "\n");
+        }
+
+        // Nota in grigio nella conversazione (es. una ricerca su internet dell'assistente)
+        void SayNote(TermTab t, string text)
+        {
+            var c = ChatOf(t);
+            c.SelectionStart = c.TextLength;
+            c.SelectionFont = c.Font;
+            c.SelectionColor = Color.Gray;
+            c.AppendText(text + "\n");
+            c.SelectionStart = c.TextLength;
+            c.ScrollToCaret();
         }
 
         void ShowChat(TermTab t)
@@ -1990,6 +2017,13 @@ namespace CorbolPrompt
             t.AiStart = DateTime.Now;
             var token = t.AiCancel.Token;
             string who = ClaudeCodeProvider.DisplayNameOf(provider);
+            var cc = provider as ClaudeCodeProvider;
+            if (cc != null && cc.Web)
+                cc.ToolUse = use =>
+                {
+                    string note = AiWeb.Note(use);
+                    try { BeginInvoke((Action)(() => { if (Tabs.Contains(t)) SayNote(t, note); })); } catch { }
+                };
             UpdateSendButton();
             UpdateBusy();
             busyTimer.Start();
