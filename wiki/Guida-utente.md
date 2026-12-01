@@ -102,6 +102,8 @@ Il pannello a destra. In cima c'è sempre scritto il **servizio** in uso e, per 
 
 **Manda all'assistente le ultime righe del terminale**: acceso di serie. Spegnilo se sullo schermo ci sono password o dati riservati; l'assistente vedrà solo la domanda, la shell, la cartella e i nomi delle altre schede (con **Spiega l'errore** anche quel comando e il codice di uscita, ma non il suo output). Le chiavi API sono cifrate con DPAPI di Windows.
 
+**Permetti di cercare e leggere siti internet** (solo Claude Code, spento di serie): l'assistente può cercare in rete e leggere pagine per rispondere. Quando è acceso c'è un pallino verde su **✦ Assistente** e ogni ricerca compare in grigio nella conversazione; vedi [[Ricerca su internet|Assistente-IA#ricerca-su-internet]].
+
 Gli account di Claude Code sono condivisi con le altre app Corbol.
 
 ## Preferiti

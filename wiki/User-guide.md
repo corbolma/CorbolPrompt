@@ -102,6 +102,8 @@ The panel on the right. At the top it always shows the **service** in use and, f
 
 **Send the assistant the last lines of the terminal**: on by default. Turn it off if there are passwords or confidential data on the screen; the assistant will only see the question, the shell, the folder and the names of the other tabs (with **Explain the error** also that command and its exit code, but not its output). API keys are encrypted with Windows DPAPI.
 
+**Allow searching and reading websites** (Claude Code only, off by default): the assistant can search online and read pages to answer. While it is on there is a green dot on **✦ Assistant** and every search appears in grey in the conversation; see [[Internet search|AI-assistant#internet-search]].
+
 Claude Code accounts are shared with the other Corbol apps.
 
 ## Favorites

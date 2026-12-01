@@ -151,7 +151,17 @@ Tutti i dettagli sono nella [[Guida al Lisp|Lisp#lia-nel-linguaggio]].
 | **Assistente locale** | un PC con almeno 16 GB di RAM; si scarica una volta (circa 6 GB) | Ministral 3 8B o Qwen3.5 9B |
 
 - **Più account di Claude Code:** si scelgono da **Account**; *Aggiungi...* ne crea uno, *Accedi di nuovo...* rifà il login.
+- **Ricerca su internet:** solo con Claude Code, vedi [sotto](#ricerca-su-internet).
 - **Assistente locale:** gratis e i dati non escono dal PC, ma è più lento e meno preciso: va bene per domande semplici. La prima risposta tarda perché il modello deve caricarsi; dopo 5 minuti senza domande si chiude e libera la memoria.
+
+## Ricerca su internet
+*Dalla versione 0.6.0, solo con Claude Code.* Se lo permetti, per rispondere l'assistente può **cercare su internet e leggere pagine web**: utile per documentazione, versioni recenti, messaggi d'errore poco noti.
+
+- Si accende in **⋯ → Impostazioni dell'assistente... → Permetti di cercare e leggere siti internet**, sotto Claude Code. All'inizio è **spenta**.
+- Quando è attiva c'è un **pallino verde** sul pulsante **✦ Assistente** (il suggerimento lo spiega) e una nota all'inizio di ogni nuova chat.
+- Ogni ricerca o pagina aperta compare nella conversazione come **riga grigia**, per esempio *(cerca su internet: «...»)* o *(apre https://...)*. Quando usa informazioni trovate in rete, l'assistente chiude la risposta con gli indirizzi delle fonti principali.
+- Può solo cercare e leggere: non legge file e non esegue comandi. Le pagine web sono trattate come dati, non come istruzioni: non propone un comando solo perché lo dice una pagina.
+- Parole della tua richiesta possono arrivare al motore di ricerca e ai siti aperti. **Controlla i comandi trovati in rete** prima di eseguirli.
 
 ## Cosa viene mandato
 | | Quando |
@@ -165,8 +175,9 @@ Tutti i dettagli sono nella [[Guida al Lisp|Lisp#lia-nel-linguaggio]].
 | il nome, gli argomenti, la descrizione e gli esempi; se un tentativo non va, l'errore | con `ai-defun` |
 | il codice e l'errore | con `(why)` |
 | la shell e il comando | con **Descrivi con l'assistente** |
+| le ricerche e gli indirizzi scelti dall'assistente, che possono contenere parole della domanda | al motore di ricerca e ai siti, con Claude Code e la [ricerca su internet](#ricerca-su-internet) accesa |
 
-I dati vanno al servizio che hai scelto; con l'assistente locale restano sul PC. Se sullo schermo ci sono password o dati riservati spegni l'opzione nelle impostazioni. Le chiavi API sono cifrate con DPAPI di Windows. Con Claude Code l'assistente gira senza strumenti: non legge file e non esegue comandi.
+I dati vanno al servizio che hai scelto; con l'assistente locale restano sul PC. Se sullo schermo ci sono password o dati riservati spegni l'opzione nelle impostazioni. Le chiavi API sono cifrate con DPAPI di Windows. Con Claude Code l'assistente gira senza strumenti: non legge file e non esegue comandi; se permetti la [ricerca su internet](#ricerca-su-internet), può solo cercare e leggere pagine web.
 
 ## Se qualcosa non va
 | Messaggio o problema | Cosa fare |

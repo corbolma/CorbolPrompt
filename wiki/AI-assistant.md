@@ -151,7 +151,17 @@ All the details are in the [[Lisp guide|Lisp-guide#ai-in-the-language]].
 | **Local assistant** | a PC with at least 16 GB of RAM; downloaded once (about 6 GB) | Ministral 3 8B or Qwen3.5 9B |
 
 - **Several Claude Code accounts:** choose one under **Account**; *Add...* creates one, *Log in again...* redoes the login.
+- **Internet search:** Claude Code only, see [below](#internet-search).
 - **Local assistant:** free, and data stays on the PC, but it is slower and less accurate: fine for simple questions. The first answer is slow because the model has to load; after 5 minutes without questions it closes and frees the memory.
+
+## Internet search
+*Since version 0.6.0, Claude Code only.* If you allow it, the assistant can **search the internet and read web pages** to answer: useful for documentation, recent versions, little-known error messages.
+
+- Turn it on in **⋯ → Assistant settings... → Allow searching and reading websites**, under Claude Code. It starts **off**.
+- While it is on there is a **green dot** on the **✦ Assistant** button (its tooltip explains it) and a note at the start of every new chat.
+- Every search or page opened appears in the conversation as a **grey line**, for example *(searches the internet: “...”)* or *(opens https://...)*. When it uses information found online, the assistant ends the answer with the addresses of the main sources.
+- It can only search and read: it doesn't read files or run commands. Web pages are treated as data, not instructions: it doesn't suggest a command just because a page says so.
+- Words from your request may reach the search engine and the sites opened. **Check commands found online** before running them.
 
 ## What is sent
 | | When |
@@ -165,8 +175,9 @@ All the details are in the [[Lisp guide|Lisp-guide#ai-in-the-language]].
 | the name, arguments, description and examples; if an attempt fails, the error | with `ai-defun` |
 | the code and the error | with `(why)` |
 | the shell and the command | with **Describe with the assistant** |
+| the searches and addresses chosen by the assistant, which may contain words from the question | to the search engine and the sites, with Claude Code and [internet search](#internet-search) on |
 
-Data goes to the service you chose; with the local assistant it stays on the PC. If there are passwords or confidential data on the screen, turn the option off in the settings. API keys are encrypted with Windows DPAPI. With Claude Code the assistant runs without tools: it doesn't read files or run commands.
+Data goes to the service you chose; with the local assistant it stays on the PC. If there are passwords or confidential data on the screen, turn the option off in the settings. API keys are encrypted with Windows DPAPI. With Claude Code the assistant runs without tools: it doesn't read files or run commands; if you allow [internet search](#internet-search), it can only search and read web pages.
 
 ## If something goes wrong
 | Message or problem | What to do |

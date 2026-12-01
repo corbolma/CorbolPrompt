@@ -11,7 +11,7 @@
 
 Colors, full-screen programs (vi, less, edit...), scrollback, copy and paste all work. On top of that:
 
-- **AI assistant**: explains errors and output and suggests commands, which you run with a click (Claude Code, Claude API, OpenAI-compatible services or a local model on the PC)
+- **AI assistant**: explains errors and output and suggests commands, which you run with a click (Claude Code, Claude API, OpenAI-compatible services or a local model on the PC); with Claude Code, if you allow it, it can also search the internet
 - **favorites**: the commands you reuse, with a description, suggested according to the tab's shell
 - **Open in CorbolPrompt** in the right-click menu of folders in File Explorer
 - tabs come back when you reopen the app, in their folders

@@ -11,7 +11,7 @@
 
 Funzionano colori, programmi a schermo intero (vi, less, edit...), cronologia scorrevole, copia e incolla. In più:
 
-- **assistente IA**: spiega errori e output e propone comandi, che esegui tu con un clic (Claude Code, API Claude, servizi compatibili OpenAI o un modello locale sul PC)
+- **assistente IA**: spiega errori e output e propone comandi, che esegui tu con un clic (Claude Code, API Claude, servizi compatibili OpenAI o un modello locale sul PC); con Claude Code, se lo permetti, può anche cercare su internet
 - **preferiti**: i comandi da riusare, con descrizione, suggeriti in base alla shell della scheda
 - **Apri in CorbolPrompt** nel menu del tasto destro delle cartelle di Esplora file
 - le schede si riaprono alla riapertura, nelle loro cartelle
