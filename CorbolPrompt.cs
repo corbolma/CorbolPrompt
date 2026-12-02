@@ -261,7 +261,7 @@ namespace CorbolPrompt
         readonly ToolTip tips = new ToolTip();
         ToolStripButton tbAi;
         ToolStripDropDownButton more, tbFav;
-        ToolStripButton tbTile, tbBroadcast, tbFind;
+        ToolStripButton tbTile, tbBroadcast, tbFind, tbPrint;
         bool tiled;       // tutte le schede affiancate in riquadri ridimensionabili
         bool broadcast;   // con le schede affiancate: quello che si scrive va a tutte (non si salva: è facile dimenticarlo acceso)
         // barra di ricerca sopra il terminale (Ctrl+Maiusc+F)
@@ -319,7 +319,9 @@ namespace CorbolPrompt
             tbBroadcast.Click += delegate { ToggleBroadcast(); };
             tbFind = new ToolStripButton("") { CheckOnClick = false };
             tbFind.Click += delegate { if (findBar.Visible) CloseFind(); else OpenFind(); };
-            tools.Items.AddRange(new ToolStripItem[] { tbBroadcast, tbTile, tbFind, tbFav, tbAi, more });
+            tbPrint = new ToolStripButton("🖨") { CheckOnClick = false };
+            tbPrint.Click += delegate { PrintTab(); };
+            tools.Items.AddRange(new ToolStripItem[] { tbBroadcast, tbTile, tbFind, tbPrint, tbFav, tbAi, more });
             // barra in alto e menu un po' più grandi del resto dell'interfaccia
             var big = new Font("Segoe UI", 10f);
             tools.Font = big;
@@ -328,15 +330,27 @@ namespace CorbolPrompt
             foreach (ToolStripDropDown dd in new ToolStripDropDown[] { newMenu, tabMenu, listMenu }) KeepOnScreen(dd);
             KeepOnScreen(tbFav);
             KeepOnScreen(more);
-            // Con un menu della barra aperto, passare col mouse su un altro pulsante (es. Assistente) lo chiudeva:
-            // WinForms lo chiude come se l'app avesse perso il focus. Se l'app è ancora attiva e non si è cliccato,
-            // resta aperto; si chiude cliccando di nuovo il pulsante, cliccando altrove, con Esc o cambiando finestra.
-            foreach (var dd in new[] { more.DropDown, tbFav.DropDown })
+            // Con un menu della barra aperto, spostare il mouse (su un altro pulsante, sul terminale, sull'assistente)
+            // lo chiudeva: WinForms lo chiude per motivi diversi (focus, "menu mode" della barra, tooltip...), non solo
+            // per AppFocusChange. Ora resta aperto finché non c'è un gesto vero: un clic (di nuovo sul pulsante, su una
+            // voce o altrove), un tasto (Esc) o il passaggio a un'altra applicazione.
+            var barMenus = new[] { more.DropDown, tbFav.DropDown };
+            foreach (var dd in barMenus)
+            {
+                var self = dd;
                 dd.Closing += (s, e) =>
                 {
-                    if (e.CloseReason == ToolStripDropDownCloseReason.AppFocusChange && MouseButtons == MouseButtons.None && ActiveForm == this)
-                        e.Cancel = true;
+                    if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked || e.CloseReason == ToolStripDropDownCloseReason.Keyboard) return;
+                    if (MouseButtons != MouseButtons.None) return;
+                    if (!ForegroundIsThisApp()) return;
+                    e.Cancel = true;
                 };
+                // passando col mouse sull'altro pulsante a menu non se ne apre un secondo sopra al primo
+                dd.Opening += (s, e) =>
+                {
+                    if (MouseButtons == MouseButtons.None && barMenus.Any(o => o != self && o.Visible)) e.Cancel = true;
+                };
+            }
             topBar.Height = tabStrip.Height;
             topBar.Controls.Add(tabStrip);
             topBar.Controls.Add(tools);
@@ -412,6 +426,19 @@ namespace CorbolPrompt
         }
 
         int S(int v) { return (int)Math.Round(v * DeviceDpi / 96.0); }
+
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
+
+        // La finestra in primo piano è di questa app (anche un menu o un tooltip)? No = si è passati a un'altra applicazione
+        static bool ForegroundIsThisApp()
+        {
+            IntPtr h = GetForegroundWindow();
+            if (h == IntPtr.Zero) return true;
+            int pid;
+            GetWindowThreadProcessId(h, out pid);
+            return pid == Process.GetCurrentProcess().Id;
+        }
 
         // Larghezza dell'assistente (a 96 DPI): l'ultima buona, presa quando si sposta il bordo o si ridimensiona la finestra.
         // Con la finestra ridotta a icona il pannello diventa strettissimo: quella misura non si tiene (né si salva).
@@ -1088,6 +1115,8 @@ namespace CorbolPrompt
             bcItem.Click += delegate { ToggleBroadcast(); };
             var findItem = new ToolStripMenuItem(L.T("Cerca nel testo...", "Find in text...")) { ShortcutKeyDisplayString = L.T("Ctrl+Maiusc+F", "Ctrl+Shift+F") };
             findItem.Click += delegate { OpenFind(); };
+            var printItem = new ToolStripMenuItem(L.T("Stampa...", "Print..."));
+            printItem.Click += delegate { PrintTab(); };
             more.DropDownOpening += delegate { tileItem.Checked = tiled; bcItem.Checked = broadcast; };
             var showBar = new ToolStripMenuItem(L.T("Suggerisci i preferiti sotto il terminale", "Suggest favorites below the terminal")) { Checked = Settings.Get("fav.bar", true), CheckOnClick = true };
             showBar.CheckedChanged += delegate { Settings.Set("fav.bar", showBar.Checked); Settings.Save(); UpdateFavBar(); };
@@ -1114,7 +1143,7 @@ namespace CorbolPrompt
                 dd.AddRange(new ToolStripItem[] { upd, new ToolStripSeparator() });
             }
             dd.AddRange(new ToolStripItem[] { newSub, defShell, openIn, new ToolStripSeparator(), aiSettings, new ToolStripSeparator(), bigger, smaller, normal,
-                                              new ToolStripSeparator(), findItem, tileItem, bcItem, lang, showBar, notify, new ToolStripSeparator(), welcome, guide, lispGuide, keys, new ToolStripSeparator(), check, autoUpd, about });
+                                              new ToolStripSeparator(), findItem, printItem, tileItem, bcItem, lang, showBar, notify, new ToolStripSeparator(), welcome, guide, lispGuide, keys, new ToolStripSeparator(), check, autoUpd, about });
         }
 
         void SetLanguage(string code)
@@ -1135,6 +1164,7 @@ namespace CorbolPrompt
             findBox.AccessibleName = L.T("Cerca", "Find");
             tbFind.Text = "🔍 " + L.T("Cerca", "Find");
             tbFind.ToolTipText = L.T("Cerca nel testo della scheda (Ctrl+Maiusc+F)", "Find in the tab's text (Ctrl+Shift+F)");
+            tbPrint.ToolTipText = L.T("Stampa il testo della scheda (o la selezione)", "Print the tab's text (or the selection)");
             tips.SetToolTip(findBox, L.T("Cerca nel testo della scheda · Invio = precedente (più in alto), Maiusc+Invio = successivo, Esc = chiudi",
                                          "Find in the tab's text · Enter = previous (higher up), Shift+Enter = next, Esc = close"));
             tips.SetToolTip(findCase, L.T("Maiuscole e minuscole distinte", "Match case"));
@@ -1263,6 +1293,8 @@ namespace CorbolPrompt
             clear.Click += delegate { if (cur != null) { lock (cur.Term.Sync) cur.Term.ClearScrollback(); cur.View.OutputArrived(); } };
             var find = new ToolStripMenuItem(L.T("Cerca nel testo...", "Find in text...")) { ShortcutKeyDisplayString = L.T("Ctrl+Maiusc+F", "Ctrl+Shift+F") };
             find.Click += delegate { OpenFind(); };
+            var print = new ToolStripMenuItem(L.T("Stampa...", "Print..."));
+            print.Click += delegate { PrintTab(); };
             // voci che compaiono solo se il clic destro è su un link o su un comando fallito
             var openLink = new ToolStripMenuItem("") { ShortcutKeyDisplayString = L.T("Ctrl+clic", "Ctrl+click"), Font = new Font(termMenu.Font, FontStyle.Bold) };
             openLink.Click += delegate { if (cur != null && cur.View.MenuLink != null) TermView.OpenLink(cur.View.MenuLink); };
@@ -1298,7 +1330,83 @@ namespace CorbolPrompt
                 }
             };
             termMenu.Items.AddRange(new ToolStripItem[] { openLink, copyLink, showLink, explainFail, copyCmd, copyOut, sepLink,
-                copy, paste, all, fav, new ToolStripSeparator(), find, explain, ask, new ToolStripSeparator(), clear });
+                copy, paste, all, fav, new ToolStripSeparator(), find, print, explain, ask, new ToolStripSeparator(), clear });
+        }
+
+        // Stampa il testo della scheda attiva (la selezione, se c'è; altrimenti tutta la cronologia dello schermo).
+        // Carattere a larghezza fissa, righe lunghe mandate a capo, nome della scheda in alto e numero di pagina in basso.
+        void PrintTab()
+        {
+            if (cur == null) return;
+            var tab = cur;
+            bool sel = tab.View.HasSelection;
+            string text;
+            if (sel) text = tab.View.SelectedText;
+            else lock (tab.Term.Sync) text = tab.Term.Text(0, tab.Term.DocLines);
+            text = text.Replace("\r\n", "\n").TrimEnd('\n', ' ');
+            if (text.Trim().Length == 0)
+            {
+                MessageBox.Show(this, L.T("Non c'è niente da stampare.", "There is nothing to print."), "CorbolPrompt", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            string title = tab.Title + (sel ? " · " + L.T("selezione", "selection") : "");
+            string date = DateTime.Now.ToString("g");
+            var src = text.Split('\n');
+            List<string> lines = null;
+            int next = 0, page = 0;
+            var doc = new System.Drawing.Printing.PrintDocument { DocumentName = "CorbolPrompt - " + tab.Title };
+            var body = new Font("Consolas", 9f);
+            var head = new Font("Segoe UI", 8.5f);
+            var fmt = StringFormat.GenericTypographic;
+            doc.BeginPrint += delegate { lines = null; next = 0; page = 0; };
+            doc.PrintPage += (s, e) =>
+            {
+                var g = e.Graphics;
+                var m = e.MarginBounds;
+                float lh = body.GetHeight(g), hh = head.GetHeight(g);
+                if (lines == null)
+                {
+                    // caratteri per riga: il carattere è a larghezza fissa
+                    float cw = g.MeasureString(new string('M', 100), body, PointF.Empty, fmt).Width / 100f;
+                    int per = Math.Max(20, (int)(m.Width / cw));
+                    lines = new List<string>();
+                    foreach (var l in src)
+                    {
+                        var ln = l.Replace("\t", "    ").TrimEnd();
+                        if (ln.Length == 0) { lines.Add(""); continue; }
+                        for (int i = 0; i < ln.Length; i += per) lines.Add(ln.Substring(i, Math.Min(per, ln.Length - i)));
+                    }
+                }
+                page++;
+                using (var gray = new SolidBrush(Color.DimGray))
+                using (var pen = new Pen(Color.Silver))
+                {
+                    g.DrawString(title, head, Brushes.Black, new RectangleF(m.Left, m.Top - hh * 2, m.Width * 0.7f, hh), new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap });
+                    g.DrawString(date, head, gray, new RectangleF(m.Left, m.Top - hh * 2, m.Width, hh), new StringFormat { Alignment = StringAlignment.Far });
+                    g.DrawLine(pen, m.Left, m.Top - hh * 0.6f, m.Right, m.Top - hh * 0.6f);
+                    g.DrawString(L.F("Pagina {0}", "Page {0}", page), head, gray, new RectangleF(m.Left, m.Bottom + hh * 0.6f, m.Width, hh), new StringFormat { Alignment = StringAlignment.Center });
+                }
+                float y = m.Top;
+                while (next < lines.Count && y + lh <= m.Bottom)
+                {
+                    g.DrawString(lines[next], body, Brushes.Black, m.Left, y, fmt);
+                    y += lh;
+                    next++;
+                }
+                e.HasMorePages = next < lines.Count;
+            };
+            using (var dlg = new PrintDialog { Document = doc, UseEXDialog = true })
+            {
+                try
+                {
+                    if (dlg.ShowDialog(this) == DialogResult.OK) doc.Print();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, L.T("Stampa non riuscita: ", "Printing failed: ") + ex.Message, "CorbolPrompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                finally { body.Dispose(); head.Dispose(); doc.Dispose(); }
+            }
         }
 
         void Copy()
@@ -2174,4 +2282,4 @@ namespace CorbolPrompt
             };
         }
     }
-}
+}
