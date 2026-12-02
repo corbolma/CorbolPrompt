@@ -1,7 +1,7 @@
 # Guida utente
 
 ## La finestra
-- **In alto:** le schede, il **+** e la freccia **⌄** per aprirne di nuove; a destra **★ Preferiti**, **✦ Assistente** e il menu **⋯**.
+- **In alto:** le schede, il **+** e la freccia **⌄** per aprirne di nuove; a destra **🔍 Cerca**, **🖨** (stampa), **★ Preferiti**, **✦ Assistente** e il menu **⋯**.
 - **Al centro:** il terminale della scheda attiva.
 - **Sotto il terminale:** i preferiti adatti alla shell della scheda (vedi [Preferiti](#preferiti)).
 - **A destra:** il pannello dell'assistente; si mostra e si nasconde con **✦ Assistente** o **Ctrl+Maiusc+A**. Il bordo tra terminale e pannello si trascina.
@@ -40,6 +40,7 @@ Con le schede affiancate compare il pulsante **⇶** (anche **Ctrl+Maiusc+B** o 
 | Dimensione del carattere | **Ctrl++ / Ctrl+- / Ctrl+0** o Ctrl+rotellina; anche dal menu ⋯ |
 | Cancellare la cronologia | tasto destro → *Cancella la cronologia dello schermo* |
 | Cercare nel testo | **Ctrl+Maiusc+F** (vedi sotto) |
+| Stampare | pulsante **🖨**, tasto destro o **⋯ → Stampa...** (vedi sotto) |
 | Aprire un indirizzo o un file | **Ctrl+clic** (vedi sotto) |
 
 I programmi che gestiscono il mouse (Claude Code a schermo intero, htop, vim con `mouse=a`) ricevono la rotellina e scorrono da soli il loro contenuto; con **Maiusc+rotellina** scorre invece la cronologia dello schermo, se c'è. Negli altri programmi a schermo intero (less, man) la rotellina manda le frecce su e giù.
@@ -49,6 +50,9 @@ Il pulsante **🔍 Cerca** nella barra in alto, **Ctrl+Maiusc+F** (o tasto destr
 - **Invio** o **↑** va al risultato precedente (più in alto), **Maiusc+Invio** o **↓** al successivo; **F3 / Maiusc+F3** fanno lo stesso anche dal terminale.
 - **Aa** distingue maiuscole e minuscole.
 - **Esc** o **✕** chiude la barra. La ricerca segue la scheda attiva e si aggiorna con l'output nuovo.
+
+### Stampare
+Il pulsante **🖨** nella barra in alto, tasto destro → *Stampa...* o **⋯ → Stampa...** stampa il **testo selezionato**, se c'è, altrimenti **tutto il testo della scheda** (anche la cronologia più in alto). Prima si sceglie la stampante nella finestra di Windows (anche *Microsoft Print to PDF* per farne un PDF). Il testo è a larghezza fissa e le righe troppo lunghe vanno a capo; in cima a ogni pagina ci sono il nome della scheda e la data, in fondo il numero di pagina.
 
 ### Link e percorsi cliccabili
 Passando col mouse su un **indirizzo web** (`https://...`, `www....`) o su un **percorso** che esiste (`C:\cartella\file.txt`, un percorso tra virgolette anche con spazi, o il nome di un file o di una cartella della cartella corrente, per esempio nell'elenco di `dir`) questo si sottolinea; **Ctrl+clic** lo apre:
@@ -75,7 +79,7 @@ Quando un comando che dura almeno **10 secondi** finisce in una scheda che non s
 Trascinando file o cartelle da Esplora file sul terminale se ne scrive il **percorso**, tra virgolette se serve e nel formato della shell (`/mnt/c/...` in WSL, `/c/...` in Git Bash, stringa nel Lisp). Il comando non parte: completi e premi Invio.
 
 ### Il menu del tasto destro sul terminale
-*Apri*, *Copia il link*, *Mostra in Esplora file* (su un link), *Spiega l'errore di questo comando* (su un comando fallito), *Copia*, *Incolla*, *Seleziona tutto*, *Aggiungi ai preferiti...* (con del testo selezionato), *Cerca nel testo...*, *Spiega la selezione / lo schermo con l'assistente*, *Chiedi all'assistente...*, *Cancella la cronologia dello schermo*.
+*Apri*, *Copia il link*, *Mostra in Esplora file* (su un link), *Spiega l'errore di questo comando* (su un comando fallito), *Copia*, *Incolla*, *Seleziona tutto*, *Aggiungi ai preferiti...* (con del testo selezionato), *Cerca nel testo...*, *Stampa...*, *Spiega la selezione / lo schermo con l'assistente*, *Chiedi all'assistente...*, *Cancella la cronologia dello schermo*.
 
 ## L'assistente
 *Cosa si può chiedere, con esempi, e i comandi dell'IA nel Lisp: vedi [[Assistente IA|Assistente-IA]].*
@@ -118,6 +122,8 @@ I comandi da riusare, ognuno con **nome**, **descrizione**, **shell** e **comand
 Un piccolo Common Lisp interpretato, con comandi per il sistema: vedi la [[Guida al Lisp|Lisp]].
 
 ## Il menu ⋯
+Il menu resta aperto mentre sposti il mouse: si chiude scegliendo una voce, cliccando di nuovo **⋯** o altrove, con **Esc** o passando a un'altra applicazione. Lo stesso vale per **★ Preferiti**.
+
 | Voce | Cosa fa |
 |---|---|
 | Aggiorna a CorbolPrompt X.Y.Z... | compare quando c'è una versione nuova |
@@ -125,6 +131,7 @@ Un piccolo Common Lisp interpretato, con comandi per il sistema: vedi la [[Guida
 | Impostazioni dell'assistente... | servizio, account, assistente locale |
 | Carattere più grande / più piccolo / normale | dimensione del testo del terminale |
 | Cerca nel testo... | la barra di ricerca |
+| Stampa... | stampa la selezione o tutto il testo della scheda |
 | Affianca tutte le schede, Scrivi in tutte le schede affiancate | vedi [Schede affiancate](#schede-affiancate) |
 | Lingua | cambia subito, senza chiudere le schede |
 | Suggerisci i preferiti sotto il terminale | mostra o nasconde la barra dei preferiti |

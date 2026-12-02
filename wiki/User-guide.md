@@ -1,7 +1,7 @@
 # User guide
 
 ## The window
-- **Top:** the tabs, the **+** and the **⌄** arrow to open new ones; on the right **★ Favorites**, **✦ Assistant** and the **⋯** menu.
+- **Top:** the tabs, the **+** and the **⌄** arrow to open new ones; on the right **🔍 Find**, **🖨** (print), **★ Favorites**, **✦ Assistant** and the **⋯** menu.
 - **Center:** the terminal of the active tab.
 - **Below the terminal:** the favorites that fit the tab's shell (see [Favorites](#favorites)).
 - **Right:** the assistant panel; show and hide it with **✦ Assistant** or **Ctrl+Shift+A**. Drag the border between terminal and panel to resize.
@@ -40,6 +40,7 @@ It is a real terminal, like Windows Terminal: the shells run in the Windows virt
 | Text size | **Ctrl++ / Ctrl+- / Ctrl+0** or Ctrl+wheel; also from the ⋯ menu |
 | Clear the history | right click → *Clear the screen history* |
 | Find text | **Ctrl+Shift+F** (see below) |
+| Print | **🖨** button, right click or **⋯ → Print...** (see below) |
 | Open an address or a file | **Ctrl+click** (see below) |
 
 Programs that handle the mouse (Claude Code in full screen, htop, vim with `mouse=a`) receive the wheel and scroll their own content; **Shift+wheel** scrolls the screen history instead, if there is any. In other full-screen programs (less, man) the wheel sends the up and down arrows.
@@ -49,6 +50,9 @@ The **🔍 Find** button in the top bar, **Ctrl+Shift+F** (or right click → *F
 - **Enter** or **↑** goes to the previous result (higher up), **Shift+Enter** or **↓** to the next; **F3 / Shift+F3** do the same from the terminal too.
 - **Aa** matches case.
 - **Esc** or **✕** closes the bar. The search follows the active tab and updates with new output.
+
+### Printing
+The **🖨** button in the top bar, right click → *Print...* or **⋯ → Print...** prints the **selected text**, if any, otherwise **the whole text of the tab** (including the history further up). First you choose the printer in the Windows dialog (also *Microsoft Print to PDF* to make a PDF). The text is fixed-width and lines that are too long wrap; each page has the tab name and the date at the top and the page number at the bottom.
 
 ### Clickable links and paths
 Hovering a **web address** (`https://...`, `www....`) or a **path** that exists (`C:\folder\file.txt`, a quoted path even with spaces, or the name of a file or folder in the current folder, for example in a `dir` listing) underlines it; **Ctrl+click** opens it:
@@ -75,7 +79,7 @@ When a command that takes at least **10 seconds** finishes in a tab you are not 
 Dragging files or folders from File Explorer onto the terminal types their **path**, quoted when needed and in the shell's format (`/mnt/c/...` in WSL, `/c/...` in Git Bash, a string in Lisp). The command does not run: complete it and press Enter.
 
 ## The terminal's right-click menu
-*Open*, *Copy link*, *Show in File Explorer* (on a link), *Explain this command's error* (on a failed command), *Copy*, *Paste*, *Select all*, *Add to favorites...* (with text selected), *Find in text...*, *Explain the selection / the screen with the assistant*, *Ask the assistant...*, *Clear the screen history*.
+*Open*, *Copy link*, *Show in File Explorer* (on a link), *Explain this command's error* (on a failed command), *Copy*, *Paste*, *Select all*, *Add to favorites...* (with text selected), *Find in text...*, *Print...*, *Explain the selection / the screen with the assistant*, *Ask the assistant...*, *Clear the screen history*.
 
 ## The assistant
 *What you can ask, with examples, and the AI commands in Lisp: see [[AI assistant|AI-assistant]].*
@@ -118,6 +122,8 @@ The commands you reuse, each with a **name**, **description**, **shell** and **c
 A small interpreted Common Lisp, with system commands: see the [[Lisp guide|Lisp-guide]].
 
 ## The ⋯ menu
+The menu stays open while you move the mouse: it closes when you choose an item, click **⋯** again or elsewhere, press **Esc** or switch to another application. The same goes for **★ Favorites**.
+
 | Item | What it does |
 |---|---|
 | Update to CorbolPrompt X.Y.Z... | appears when there is a new version |
@@ -125,6 +131,7 @@ A small interpreted Common Lisp, with system commands: see the [[Lisp guide|Lisp
 | Assistant settings... | service, account, local assistant |
 | Larger / Smaller / Normal text | terminal text size |
 | Find in text... | the search bar |
+| Print... | prints the selection or the whole text of the tab |
 | Show all tabs side by side, Type in all tiled tabs | see [Tabs side by side](#tabs-side-by-side) |
 | Language | changes right away, without closing the tabs |
 | Suggest favorites below the terminal | shows or hides the favorites bar |
