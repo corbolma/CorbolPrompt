@@ -86,6 +86,7 @@ namespace CorbolPrompt
                 Overflow();
                 AtThePrompt();
                 Store();
+                Differences();
             }
             finally
             {
@@ -324,6 +325,24 @@ namespace CorbolPrompt
             Check("nuova cartella pronta", guard.WaitReady(10000), true);
             c = Run(() => { Write("a.txt", "fuori"); Write("altra\\b.txt", "BI"); });
             Check("solo dentro la cartella", c.Describe(), "~ b.txt");
+        }
+
+        static string D(string a, string b)
+        {
+            return string.Join("|", DiffForm.Diff(DiffForm.Lines(Encoding.UTF8.GetBytes(a)), DiffForm.Lines(Encoding.UTF8.GetBytes(b)))
+                .Select(p => p.Key + p.Value));
+        }
+
+        static void Differences()
+        {
+            section = "differenze";
+            Check("uguali", D("a\nb\n", "a\nb\n"), " a| b");
+            Check("riga cambiata", D("a\nb\nc\n", "a\nB\nc\n"), " a|-b|+B| c");
+            Check("aggiunta in fondo", D("a\n", "a\nb\n"), " a|+b");
+            Check("tolta in cima", D("a\nb\n", "b\n"), "-a| b");
+            Check("fine riga di Windows", D("a\r\nb\r\n", "a\nb"), " a| b");
+            Check("vuoto → testo", D("", "x\n"), "+x");
+            Check("con BOM", D("﻿a\n", "a\n"), " a");
         }
 
         static void Store()

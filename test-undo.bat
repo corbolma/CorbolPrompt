@@ -10,8 +10,8 @@ if not exist "%CSC%" (
 )
 cd /d "%~dp0"
 "%CSC%" /nologo /codepage:65001 /target:exe /out:tests\UndoTests.exe /main:CorbolPrompt.UndoTests ^
-  /r:System.Core.dll /r:Microsoft.VisualBasic.dll ^
-  Undo.cs Lang.cs tests\UndoTests.cs
+  /r:System.Core.dll /r:Microsoft.VisualBasic.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll ^
+  Undo.cs UndoForm.cs Terminal.cs Lang.cs tests\UndoTests.cs
 if errorlevel 1 (
   echo Compilazione dei test fallita.
   exit /b 1

@@ -690,6 +690,7 @@ namespace CorbolPrompt
             view.GotFocus += delegate { if (tiled && cur != tab && Tabs.Contains(tab)) Activate(tab); };
             view.ZoomRequested += n => Zoom(n);
             view.ExplainRequested += m => ExplainCommand(tab, m);
+            view.ChangesRequested += m => ShowChanges(tab, m);
             view.ShellId = shell.Id;
             view.CommandDone += m => OnCommandDone(tab, m);
             view.SearchChanged += delegate { if (tab == cur) UpdateFindCount(); };
@@ -751,6 +752,36 @@ namespace CorbolPrompt
                 });
             };
             if (term.Cwd != null) guard.Watch(term.Cwd);
+        }
+
+        // La finestra dei file cambiati da un comando, con Annulla e Rifai
+        void ShowChanges(TermTab tab, CmdMark m)
+        {
+            if (m == null || Store == null || ((m.Changes == null || m.Changes.Empty) && m.Undone == null)) return;
+            string cmd;
+            lock (tab.Term.Sync) cmd = tab.Term.CommandText(m);
+            using (var f = new UndoForm(Store, m, cmd, () => tab.Guard != null && tab.Guard.Running))
+            {
+                f.Changed += () => tab.View.Invalidate();
+                f.ShowDialog(this);
+            }
+            tab.View.Invalidate();
+            tab.View.Focus();
+        }
+
+        // Ctrl+Maiusc+Z: i cambiamenti dell'ultimo comando della scheda che ha cambiato dei file
+        void ShowLastChanges()
+        {
+            if (cur == null) return;
+            CmdMark last = null;
+            lock (cur.Term.Sync)
+                for (int i = cur.Term.Marks.Count - 1; i >= 0 && last == null; i--)
+                {
+                    var m = cur.Term.Marks[i];
+                    if ((m.Changes != null && !m.Changes.Empty) || m.Undone != null) last = m;
+                }
+            if (last != null) ShowChanges(cur, last);
+            else System.Media.SystemSounds.Beep.Play();
         }
 
         void StartSession(TermTab tab, string cwd)
@@ -1355,6 +1386,8 @@ namespace CorbolPrompt
             copyCmd.Click += delegate { var m = cur != null ? cur.View.MenuCommand : null; if (m == null) return; string s; lock (cur.Term.Sync) s = cur.Term.CommandText(m); try { if (s.Length > 0) Clipboard.SetText(s); } catch { } };
             var copyOut = new ToolStripMenuItem(L.T("Copia l'output del comando", "Copy the command's output"));
             copyOut.Click += delegate { var m = cur != null ? cur.View.MenuCommand : null; if (m == null) return; string s; lock (cur.Term.Sync) s = cur.Term.CommandOutput(m, 100000); try { if (s.Length > 0) Clipboard.SetText(s.Replace("\n", "\r\n")); } catch { } };
+            var changes = new ToolStripMenuItem(L.T("Cosa ha cambiato questo comando...", "What this command changed...")) { ShortcutKeyDisplayString = L.T("Ctrl+Maiusc+Z", "Ctrl+Shift+Z") };
+            changes.Click += delegate { if (cur != null && cur.View.MenuCommand != null) ShowChanges(cur, cur.View.MenuCommand); };
             var sepLink = new ToolStripSeparator();
             termMenu.Opening += delegate
             {
@@ -1369,6 +1402,7 @@ namespace CorbolPrompt
                 explainFail.Visible = m != null;
                 var mc = cur != null ? cur.View.MenuCommand : null;
                 copyCmd.Visible = copyOut.Visible = mc != null;
+                changes.Visible = mc != null && ((mc.Changes != null && !mc.Changes.Empty) || mc.Undone != null);
                 sepLink.Visible = k != null || m != null || mc != null;
                 if (k != null)
                 {
@@ -1376,7 +1410,7 @@ namespace CorbolPrompt
                     copyLink.Text = k.IsUrl ? L.T("Copia il link", "Copy link") : L.T("Copia il percorso", "Copy path");
                 }
             };
-            termMenu.Items.AddRange(new ToolStripItem[] { openLink, copyLink, showLink, explainFail, copyCmd, copyOut, sepLink,
+            termMenu.Items.AddRange(new ToolStripItem[] { openLink, copyLink, showLink, explainFail, copyCmd, copyOut, changes, sepLink,
                 copy, paste, all, fav, new ToolStripSeparator(), find, print, explain, ask, new ToolStripSeparator(), clear });
         }
 
@@ -1495,6 +1529,7 @@ namespace CorbolPrompt
                 case Keys.Control | Keys.Shift | Keys.G: ToggleTiled(); return true;
                 case Keys.Control | Keys.Shift | Keys.B: ToggleBroadcast(); return true;
                 case Keys.Control | Keys.Shift | Keys.F: OpenFind(); return true;
+                case Keys.Control | Keys.Shift | Keys.Z: ShowLastChanges(); return true;
                 case Keys.F3: case Keys.Shift | Keys.F3: if (findBar.Visible && findBox.Text.Length > 0) { FindNext(keyData == Keys.F3); return true; } break;
                 case Keys.Control | Keys.F1: Help.Open(Help.Page("Guida-utente", "User-guide")); return true;
                 case Keys.Control | Keys.Shift | Keys.C: if (inTerm) { Copy(); return true; } break;

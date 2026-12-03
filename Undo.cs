@@ -171,6 +171,15 @@ namespace CorbolPrompt
             Touch(obj);
         }
 
+        // Il contenuto salvato, o null se non c'è più
+        public byte[] Read(string hash)
+        {
+            string obj = hash != null ? ObjPath(hash) : null;
+            if (obj == null || !File.Exists(obj)) return null;
+            Touch(obj);
+            return File.ReadAllBytes(obj);
+        }
+
         // Toglie le copie più vecchie di maxAge e, se il deposito supera maxBytes, le meno usate
         public void Cleanup(long maxBytes, TimeSpan maxAge)
         {
@@ -191,6 +200,7 @@ namespace CorbolPrompt
         {
             public readonly List<FileChange> Conflicts = new List<FileChange>();   // cambiati di nuovo dopo il comando
             public readonly List<string> Errors = new List<string>();
+            public readonly List<FileChange> Failed = new List<FileChange>();   // non annullati (errore o cartella non vuota)
             public CommandChanges Reverse;   // l'annullamento stesso, per poterlo annullare
             public bool Done;
         }
@@ -244,6 +254,7 @@ namespace CorbolPrompt
                     if (Directory.EnumerateFileSystemEntries(f.Path).Any())
                     {
                         r.Errors.Add(L.F("{0}: la cartella non è vuota, la lascio dov'è", "{0}: the folder is not empty, leaving it", f.Path));
+                        r.Failed.Add(f);
                         return;
                     }
                     Directory.Delete(f.Path);
@@ -256,7 +267,7 @@ namespace CorbolPrompt
         static void Try(UndoResult r, FileChange f, Action a)
         {
             try { a(); }
-            catch (Exception e) { r.Errors.Add(f.Path + ": " + e.Message); }
+            catch (Exception e) { r.Errors.Add(f.Path + ": " + e.Message); r.Failed.Add(f); }
         }
 
         // Salva la versione attuale di un file prima di toccarlo; null se non c'è o è troppo grande

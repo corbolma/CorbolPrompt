@@ -830,17 +830,32 @@ namespace CorbolPrompt
                 var m = Term.Marks[i];
                 if (m.InputLine < top) break;
                 var c = m.Changes;
-                if (c == null || c.Empty || m.InputLine >= bottom) continue;
-                string text = ChangesLabel(c);
+                bool undone = (c == null || c.Empty) && m.Undone != null;
+                if ((!undone && (c == null || c.Empty)) || m.InputLine >= bottom) continue;
+                string text = undone ? "↶ " + L.T("annullato", "undone") : ChangesLabel(c);
                 var size = TextRenderer.MeasureText(g, text, badgeFont, Size.Empty, TextFormatFlags.NoPadding);
-                int w = size.Width + 2 * Math.Max(4, pad), h = ch - 2;
-                var r = new Rectangle(Width - sbW - pad - w - 2, pad + (int)(m.InputLine - top) * ch + 1, w, h);
-                var col = ChangesColor(c);
+                int w = size.Width + 2 * Math.Max(4, pad), h = ch - 2, bx = Width - sbW - pad - w - 2;
+                // sulla riga del comando; se il testo arriva fin là, sulla prima riga libera del comando o del suo output
+                long row = m.InputLine, last = Math.Min(bottom - 1, Math.Max(m.InputLine, m.EndLine - 1));
+                for (long l = m.InputLine; l <= last; l++)
+                    if (TextEnd(l) * cw + pad < bx - cw) { row = l; break; }
+                var r = new Rectangle(bx, pad + (int)(row - top) * ch + 1, w, h);
+                var col = undone ? BadgeMany : ChangesColor(c);
                 using (var b = new SolidBrush(Color.FromArgb(38, 38, 38))) g.FillRectangle(b, r);
                 using (var p = new Pen(Color.FromArgb(160, col))) g.DrawRectangle(p, r.X, r.Y, r.Width - 1, r.Height - 1);
                 TextRenderer.DrawText(g, text, badgeFont, r, col, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 badges.Add(new KeyValuePair<Rectangle, CmdMark>(r, m));
             }
+        }
+
+        // colonna dopo l'ultimo carattere non vuoto di una riga (indice assoluto); dentro lock Term.Sync
+        int TextEnd(long absLine)
+        {
+            var ln = Term.DocLine((int)(absLine - Term.Dropped));
+            if (ln == null) return 0;
+            int n = Math.Min(ln.C.Length, Term.Cols);
+            while (n > 0 && (ln.C[n - 1].Ch == ' ' || ln.C[n - 1].Ch == '\0') && ln.C[n - 1].Ext == null && ln.C[n - 1].Bg < 0) n--;
+            return n;
         }
 
         CmdMark BadgeAt(Point p)
@@ -850,8 +865,12 @@ namespace CorbolPrompt
         }
 
         // Riepilogo per il suggerimento: le prime righe dei cambiamenti
-        public static string ChangesTip(CommandChanges c)
+        public static string ChangesTip(CmdMark m)
         {
+            var c = m.Changes;
+            if (c == null || c.Empty)
+                return L.T("I cambiamenti di questo comando sono stati annullati.", "This command's changes have been undone.") + "\n\n" +
+                       L.T("Clic per vederli e per rifarli", "Click to see them and redo them");
             var sb = new StringBuilder();
             if (c.TooMany)
                 sb.Append(L.F("Il comando ha cambiato troppi file ({0}): non si può annullare.", "The command changed too many files ({0}): it cannot be undone.", c.Total));
@@ -1115,7 +1134,7 @@ namespace CorbolPrompt
                 bool mh = e.X < pad && FailedAt(e.Location) != null;
                 if (bm != null)
                 {
-                    if (!badgeHover) { badgeHover = true; marginHover = false; tip.SetToolTip(this, ChangesTip(bm.Changes)); UpdateCursor(); }
+                    if (!badgeHover) { badgeHover = true; marginHover = false; tip.SetToolTip(this, ChangesTip(bm)); UpdateCursor(); }
                     return;
                 }
                 if (badgeHover) { badgeHover = false; if (!mh && hoverLink == null) tip.SetToolTip(this, null); }

@@ -40,6 +40,7 @@ namespace CorbolPrompt
         public bool Done, CodeKnown;   // CodeKnown: la shell ha detto il codice (D); cmd non lo dice
         public DateTime Started = DateTime.MinValue;   // quando l'utente ha premuto Invio (lo mette la vista)
         public CommandChanges Changes;                 // file cambiati dal comando (Annulla dei comandi), o null
+        public CommandChanges Undone;                  // cambiamenti annullati, da poter rifare, o null
         // fallito: codice diverso da 0, ma non l'interruzione con Ctrl+C (0xC000013A, 130)
         public bool Failed { get { return Done && CodeKnown && ExitCode != 0 && ExitCode != -1073741510 && ExitCode != 130; } }
         public long Top { get { return PromptLine >= 0 ? PromptLine : InputLine; } }
