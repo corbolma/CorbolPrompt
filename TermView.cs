@@ -36,6 +36,7 @@ namespace CorbolPrompt
         public event Action<CmdMark> CommandDone;        // un comando è finito (sul thread dell'interfaccia)
         public event Action CommandStarting;             // Invio al prompt: sta per partire un comando (prima di mandarlo alla shell)
         public event Action<CmdMark> ChangesRequested;   // clic sull'etichetta dei file cambiati da un comando
+        public event Action<CmdMark> TableRequested;     // clic sul ⊞ di un comando: il suo output come tabella
         public string ShellId = "";                      // per scrivere i percorsi trascinati nel formato della shell
         DateTime lastEnter = DateTime.MinValue;
 
@@ -629,7 +630,7 @@ namespace CorbolPrompt
         {
             var want = sbHover ? Cursors.Default
                      : hoverLink != null && (ModifierKeys & Keys.Control) != 0 ? Cursors.Hand
-                     : marginHover || badgeHover ? Cursors.Hand : Cursors.IBeam;
+                     : marginHover || badgeHover || tableBtnHover ? Cursors.Hand : Cursors.IBeam;
             if (Cursor != want) Cursor = want;
         }
 
@@ -784,6 +785,7 @@ namespace CorbolPrompt
                 if (Term.CursorVisible && cy >= 0 && cy < Term.Rows) DrawCursor(g, cy);
                 DrawMarks(g, first);
                 DrawChangeBadges(g, first);
+                DrawTableButton(g, first);
             }
             DrawScrollbar(g);
         }
@@ -856,6 +858,69 @@ namespace CorbolPrompt
             int n = Math.Min(ln.C.Length, Term.Cols);
             while (n > 0 && (ln.C[n - 1].Ch == ' ' || ln.C[n - 1].Ch == '\0') && ln.C[n - 1].Ext == null && ln.C[n - 1].Bg < 0) n--;
             return n;
+        }
+
+        // ---------- ⊞: l'output di un comando come tabella ----------
+
+        CmdMark tableHover;          // comando sotto il mouse con un output che sembra una tabella
+        Rectangle tableBtn;          // dove è disegnato il ⊞ (vuoto se non c'è)
+        bool tableBtnHover;
+        static readonly Color TableColor = Color.FromArgb(97, 175, 239);
+
+        // L'output del comando sembra una tabella? Si guarda una volta sola per comando (le ultime 3000 righe)
+        public bool LooksTabular(CmdMark m)
+        {
+            if (m.Tabular == 0)
+            {
+                string s;
+                lock (Term.Sync) s = Term.CommandOutput(m, 3000);
+                var t = TableParse.Parse(s);
+                m.Tabular = t.Format != "lines" && t.Columns.Count >= 2 && t.Rows.Count >= 1 ? 1 : 2;
+            }
+            return m.Tabular == 1;
+        }
+
+        // Il ⊞ a destra del comando sotto il mouse, sulla prima riga libera (dentro lock Term.Sync)
+        void DrawTableButton(Graphics g, int first)
+        {
+            tableBtn = Rectangle.Empty;
+            var m = tableHover;
+            if (m == null || Term.AltActive || badgeFont == null) return;
+            long top = first + Term.Dropped, bottom = top + Term.Rows;
+            string text = "⊞ " + L.T("tabella", "table");
+            var size = TextRenderer.MeasureText(g, text, badgeFont, Size.Empty, TextFormatFlags.NoPadding);
+            int w = size.Width + 2 * Math.Max(4, pad), h = ch - 2;
+            long last = Math.Min(bottom - 1, Math.Max(m.InputLine, m.EndLine - 1));
+            for (long l = Math.Max(m.InputLine, top); l <= last; l++)
+            {
+                int y = pad + (int)(l - top) * ch + 1, right = Width - sbW - pad - 2;
+                foreach (var kv in badges) if (kv.Key.Y == y) right = Math.Min(right, kv.Key.X - 4);   // accanto a «± N file»
+                int bx = right - w;
+                if (TextEnd(l) * cw + pad >= bx - cw) continue;
+                tableBtn = new Rectangle(bx, y, w, h);
+                break;
+            }
+            if (tableBtn.IsEmpty) return;
+            using (var b = new SolidBrush(tableBtnHover ? Color.FromArgb(52, 66, 82) : Color.FromArgb(38, 38, 38))) g.FillRectangle(b, tableBtn);
+            using (var p = new Pen(Color.FromArgb(tableBtnHover ? 255 : 160, TableColor))) g.DrawRectangle(p, tableBtn.X, tableBtn.Y, tableBtn.Width - 1, tableBtn.Height - 1);
+            TextRenderer.DrawText(g, text, badgeFont, tableBtn, TableColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
+
+        // Il mouse si è mosso: quale comando mostra il ⊞, e se il mouse è sopra il ⊞
+        bool UpdateTableHover(Point p)
+        {
+            CmdMark m = p.X < Width - sbW ? CommandAt(p) : null;
+            if (m != null && !LooksTabular(m)) m = null;
+            if (m != tableHover) { tableHover = m; Invalidate(); }
+            bool on = !tableBtn.IsEmpty && tableBtn.Contains(p);
+            if (on != tableBtnHover)
+            {
+                tableBtnHover = on;
+                tip.SetToolTip(this, on ? L.T("Apri l'output di questo comando come tabella (Ctrl+Maiusc+D: l'ultimo comando)", "Open this command's output as a table (Ctrl+Shift+D: the last command)") : null);
+                Invalidate(tableBtn);
+                UpdateCursor();
+            }
+            return on;
         }
 
         CmdMark BadgeAt(Point p)
@@ -1091,6 +1156,8 @@ namespace CorbolPrompt
                 var k = LinkAt(e.Location);
                 if (k != null) { OpenLink(k); return; }
             }
+            // clic sul ⊞: l'output come tabella
+            if (tableHover != null && !tableBtn.IsEmpty && tableBtn.Contains(e.Location)) { if (TableRequested != null) TableRequested(tableHover); return; }
             // clic sull'etichetta dei file cambiati
             var bm = BadgeAt(e.Location);
             if (bm != null) { if (ChangesRequested != null) ChangesRequested(bm); return; }
@@ -1130,6 +1197,7 @@ namespace CorbolPrompt
             if (hov != sbHover) { sbHover = hov; UpdateBar(); }
             if (e.Button == MouseButtons.None)
             {
+                if (UpdateTableHover(e.Location)) return;
                 var bm = BadgeAt(e.Location);
                 bool mh = e.X < pad && FailedAt(e.Location) != null;
                 if (bm != null)
@@ -1176,6 +1244,7 @@ namespace CorbolPrompt
             if (sbHover && !sbDrag) { sbHover = false; UpdateBar(); }
             marginHover = false;
             if (badgeHover) { badgeHover = false; tip.SetToolTip(this, null); }
+            if (tableHover != null || tableBtnHover) { tableHover = null; tableBtnHover = false; tip.SetToolTip(this, null); Invalidate(); }
             hoverL = -1;
             SetHover(null);
         }

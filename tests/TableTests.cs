@@ -11,6 +11,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using System.Windows.Forms;
 
 namespace CorbolPrompt
 {
@@ -51,6 +52,7 @@ namespace CorbolPrompt
             Cases();
             Numbers();
             Values();
+            Window(args.Length > 1 && args[0] == "foto" ? args[1] : null);
             Console.WriteLine(fail == 0 ? "TUTTI OK (" + total + " controlli)" : fail + " FALLITI su " + total);
             return fail == 0 ? 0 : 1;
         }
@@ -115,6 +117,89 @@ namespace CorbolPrompt
 
         static string Num(string s, char dec) { double d; return TableParse.TryNumber(s, dec, out d) ? d.ToString(CultureInfo.InvariantCulture) : "no"; }
         static string Size(string s, char dec) { double d; return TableParse.TrySize(s, dec, out d) ? d.ToString(CultureInfo.InvariantCulture) : "no"; }
+
+        // la prima colonna delle righe copiate (dopo l'intestazione)
+        static string FirstCells(TableForm f)
+        {
+            return string.Join(",", f.ToTsv().Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(l => l.Split('\t')[0]));
+        }
+
+        // La finestra della tabella: ordine per tipo, filtro, colonne nascoste, Copia e CSV.
+        // "test-table.bat foto cartella" salva anche le immagini della finestra.
+        static void Window(string photos)
+        {
+            using (var f = new TableForm(TableParse.Parse(Read("pwsh-tabella")), "Get-Data | Format-Table"))
+            {
+                Check("finestra righe", f.Grid.RowCount, 3);
+                f.SortBy(3, false);
+                Check("ordina numeri", FirstCells(f), "Anna Bianchi,Mario Rossi,Luca Verdi");
+                f.SortBy(3, true);
+                Check("ordina numeri giù", FirstCells(f), "Luca Verdi,Mario Rossi,Anna Bianchi");
+                f.SortBy(1, false);
+                Check("ordina testo", FirstCells(f), "Anna Bianchi,Luca Verdi,Mario Rossi");
+                f.SortBy(-1, false);
+                Check("ordine dell'output", FirstCells(f), "Mario Rossi,Anna Bianchi,Luca Verdi");
+                f.FilterBox.Text = "mil"; f.Refill();
+                Check("filtro", FirstCells(f), "Anna Bianchi");
+                f.FilterBox.Text = "ro 34"; f.Refill();
+                Check("filtro più parole", FirstCells(f), "Mario Rossi");
+                f.FilterBox.Text = ""; f.Refill();
+                f.Grid.Columns[1].Visible = false; f.Refill();
+                Check("copia senza colonna nascosta", f.ToTsv().Split('\r')[0], "Nome\tEta\tSaldo");
+                f.Grid.Columns[1].Visible = true;
+                f.Grid.Columns[3].DisplayIndex = 0; f.Refill();
+                Check("copia con colonne spostate", f.ToTsv().Split('\r')[0], "Saldo\tNome\tCitta\tEta");
+            }
+            using (var f = new TableForm(TableParse.Parse(Read("cmd-dir")), "dir"))
+            {
+                f.SortBy(1, false);
+                Check("dimensioni, cartelle in fondo", FirstCells(f), "21/11/2026 11:30,20/11/2026 09:30,22/11/2026 13:30,18/11/2026 17:05");
+                f.SortBy(1, true);
+                Check("dimensioni giù, cartelle in fondo", FirstCells(f), "22/11/2026 13:30,20/11/2026 09:30,21/11/2026 11:30,18/11/2026 17:05");
+                f.SortBy(0, false);
+                Check("ordina date", FirstCells(f), "18/11/2026 17:05,20/11/2026 09:30,21/11/2026 11:30,22/11/2026 13:30");
+            }
+            using (var f = new TableForm(TableParse.Parse(Read("pwsh-json")), "Get-Data | ConvertTo-Json"))
+                Check("numeri del JSON per Excel", f.ToTsv().Split(new[] { "\r\n" }, StringSplitOptions.None)[1], "Mario Rossi\tRoma\t34\t1234,5");
+            using (var f = new TableForm(TableParse.Parse("[{\"a\":\"x;y\",\"b\":\"di \\\"lui\\\"\"},{\"a\":\" z\",\"b\":\"w\"}]"), "json"))
+                Check("CSV con le virgolette", f.ToCsv(';'), "a;b\r\n\"x;y\";\"di \"\"lui\"\"\"\r\n\" z\";w\r\n");
+            using (var f = new TableForm(TableParse.Parse(Read("ipconfig")), "ipconfig"))
+            {
+                Check("elenco non girato", f.Flipped, false);
+                f.Flip();
+                Check("girato: intestazione", f.ToTsv().Split('\r')[0], "Field\tScheda Ethernet Ethernet\tScheda LAN wireless Wi-Fi");
+                Check("girato: righe", f.Grid.RowCount, 7);
+                f.FilterBox.Text = "ipv4"; f.Refill();
+                Check("girato: filtro", f.ToTsv().Split(new[] { "\r\n" }, StringSplitOptions.None)[1], "Indirizzo IPv4\t192.168.1.20\t");
+                f.FilterBox.Text = ""; f.Flip();
+                Check("di nuovo dritto", f.Grid.RowCount, 2);
+            }
+            using (var f = new TableForm(TableParse.Parse(Read("json-oggetto")), "json"))
+            {
+                Check("un oggetto solo: girato", f.Flipped, true);
+                Check("un oggetto solo: campi", FirstCells(f), "name,version,private,tags,size,ratio");
+            }
+            Check("separatore di Excel in italiano", TableForm.ListSeparator(), ';');
+            Check("vuoti in fondo", TableForm.CompareKeys(null, 1.0, true) > 0 && TableForm.CompareKeys(1.0, null, false) < 0, true);
+
+            if (photos == null) return;
+            foreach (var name in new[] { "pwsh-gci-recurse", "ipconfig", "cmd-tasklist", "json-oggetto" })
+                using (var f = new TableForm(TableParse.Parse(Read(name)), name))
+                {
+                    f.StartPosition = FormStartPosition.Manual;
+                    f.Location = new System.Drawing.Point(-4000, -4000);
+                    f.Show();
+                    if (name == "cmd-tasklist") f.SortBy(4, true);
+                    if (name == "ipconfig") f.Flip();
+                    Application.DoEvents();
+                    using (var b = new System.Drawing.Bitmap(f.Width, f.Height))
+                    {
+                        f.DrawToBitmap(b, new System.Drawing.Rectangle(0, 0, f.Width, f.Height));
+                        b.Save(Path.Combine(photos, name + ".png"));
+                    }
+                    f.Close();
+                }
+        }
 
         static void Numbers()
         {

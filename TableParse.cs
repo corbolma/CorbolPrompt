@@ -70,6 +70,29 @@ namespace CorbolPrompt
             return t;
         }
 
+        // Righe e colonne scambiate: una riga per colonna, con il suo nome nella prima cella. Le nuove colonne
+        // prendono il nome dalla prima colonna, se è un testo diverso in ogni riga (la Sezione di ipconfig,
+        // il Nome di un elenco); se no si chiamano 1, 2, 3...
+        public static TableData Transpose(TableData t)
+        {
+            var r = new TableData { Format = t.Format, InvariantNumbers = t.InvariantNumbers };
+            r.Columns.Add(L.T("Campo", "Field"));
+            int n = t.Columns.Count;
+            bool named = t.Rows.Count > 1 && n > 1 && t.Kinds.Length > 0 && t.Kinds[0] == ColKind.Text
+                && t.Rows.All(x => x[0].Trim().Length > 0) && t.Rows.Select(x => x[0]).Distinct().Count() == t.Rows.Count;
+            for (int i = 0; i < t.Rows.Count; i++) r.Columns.Add(named ? t.Rows[i][0] : t.Rows.Count == 1 ? L.T("Valore", "Value") : (i + 1).ToString());
+            for (int c = named ? 1 : 0; c < n; c++)
+            {
+                var row = new string[t.Rows.Count + 1];
+                row[0] = t.Columns[c];
+                for (int i = 0; i < t.Rows.Count; i++) row[i + 1] = t.Rows[i][c];
+                r.Rows.Add(row);
+            }
+            Normalize(r);
+            Infer(r);
+            return r;
+        }
+
         // ogni riga con tante celle quante le colonne; nomi di colonna non vuoti e diversi tra loro
         static void Normalize(TableData t)
         {

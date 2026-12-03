@@ -692,6 +692,7 @@ namespace CorbolPrompt
             view.ZoomRequested += n => Zoom(n);
             view.ExplainRequested += m => ExplainCommand(tab, m);
             view.ChangesRequested += m => ShowChanges(tab, m);
+            view.TableRequested += m => ShowTable(tab, m);
             view.ShellId = shell.Id;
             view.CommandDone += m => OnCommandDone(tab, m);
             view.SearchChanged += delegate { if (tab == cur) UpdateFindCount(); };
@@ -813,6 +814,36 @@ namespace CorbolPrompt
                     if ((m.Changes != null && !m.Changes.Empty) || m.Undone != null) last = m;
                 }
             if (last != null) ShowChanges(cur, last);
+            else System.Media.SystemSounds.Beep.Play();
+        }
+
+        // L'output di un comando come tabella, in una finestra a parte (non blocca il terminale)
+        void ShowTable(TermTab tab, CmdMark m)
+        {
+            if (m == null) return;
+            string cmd, output;
+            lock (tab.Term.Sync) { cmd = tab.Term.CommandText(m); output = tab.Term.CommandOutput(m, 100000); }
+            if (output.Trim().Length == 0) { System.Media.SystemSounds.Beep.Play(); return; }
+            TableData data;
+            Cursor = Cursors.WaitCursor;
+            try { data = TableParse.Parse(output); }
+            finally { Cursor = Cursors.Default; }
+            var f = new TableForm(data, cmd);
+            f.Show(this);
+        }
+
+        // Ctrl+Maiusc+D: l'ultimo comando finito della scheda che ha scritto qualcosa
+        void ShowLastTable()
+        {
+            if (cur == null) return;
+            CmdMark last = null;
+            lock (cur.Term.Sync)
+                for (int i = cur.Term.Marks.Count - 1; i >= 0 && last == null; i--)
+                {
+                    var m = cur.Term.Marks[i];
+                    if (m.Done && m.InputLine >= 0 && cur.Term.CommandOutput(m, 5).Trim().Length > 0) last = m;
+                }
+            if (last != null) ShowTable(cur, last);
             else System.Media.SystemSounds.Beep.Play();
         }
 
@@ -1317,16 +1348,16 @@ namespace CorbolPrompt
                 "Ctrl+C con del testo selezionato  copia (senza selezione interrompe il comando)\nCtrl+V o clic destro → Incolla  incolla\n" +
                 "Ctrl+Maiusc+A  assistente\nCtrl+Maiusc+P  preferiti (Maiusc+clic incolla senza eseguire)\nCtrl+Maiusc+G  affianca tutte le schede / una alla volta\n" +
                 "Ctrl+Maiusc+B  scrivi in tutte le schede affiancate\nCtrl+Maiusc+F  cerca nel testo (F3 / Maiusc+F3 risultato precedente / successivo)\nCtrl+Maiusc+↑ / ↓  comando precedente / successivo\n" +
-                "Ctrl+Maiusc+Z  file cambiati dall'ultimo comando, per annullarli\n" +
+                "Ctrl+Maiusc+Z  file cambiati dall'ultimo comando, per annullarli\nCtrl+Maiusc+D  l'output dell'ultimo comando come tabella\n" +
                 "Maiusc+PagSu / PagGiù o rotellina  scorre la cronologia dello schermo\nCtrl++ / Ctrl+- / Ctrl+0  dimensione del carattere\n" +
-                "Doppio clic  seleziona una parola\nCtrl+clic su un indirizzo o un percorso  lo apre\nClic sul segno rosso a sinistra di un comando  l'assistente spiega l'errore\nClic su «± N file» a destra di un comando  i file che ha cambiato, con Annulla\nTrascinare un file sul terminale  ne scrive il percorso",
+                "Doppio clic  seleziona una parola\nCtrl+clic su un indirizzo o un percorso  lo apre\nClic sul segno rosso a sinistra di un comando  l'assistente spiega l'errore\nClic su «± N file» a destra di un comando  i file che ha cambiato, con Annulla\nClic su «⊞ tabella» a destra di un comando  il suo output come tabella\nTrascinare un file sul terminale  ne scrive il percorso",
                 "Ctrl+Shift+T  new tab\nCtrl+Shift+W  close the tab\nCtrl+Tab / Ctrl+Shift+Tab  next / previous tab\n" +
                 "Ctrl+C with text selected  copy (without a selection it interrupts the command)\nCtrl+V or right click → Paste  paste\n" +
                 "Ctrl+Shift+A  assistant\nCtrl+Shift+P  favorites (Shift+click pastes without running)\nCtrl+Shift+G  all tabs side by side / one at a time\n" +
                 "Ctrl+Shift+B  type in all tiled tabs\nCtrl+Shift+F  find in text (F3 / Shift+F3 previous / next result)\nCtrl+Shift+↑ / ↓  previous / next command\n" +
-                "Ctrl+Shift+Z  files changed by the last command, to undo them\n" +
+                "Ctrl+Shift+Z  files changed by the last command, to undo them\nCtrl+Shift+D  the last command's output as a table\n" +
                 "Shift+PgUp / PgDn or mouse wheel  scroll the screen history\nCtrl++ / Ctrl+- / Ctrl+0  text size\n" +
-                "Double click  select a word\nCtrl+click on an address or a path  open it\nClick the red mark left of a command  the assistant explains the error\nClick «± N files» right of a command  the files it changed, with Undo\nDrag a file onto the terminal  types its path"), L.T("Scorciatoie da tastiera", "Keyboard shortcuts"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                "Double click  select a word\nCtrl+click on an address or a path  open it\nClick the red mark left of a command  the assistant explains the error\nClick «± N files» right of a command  the files it changed, with Undo\nClick «⊞ table» right of a command  its output as a table\nDrag a file onto the terminal  types its path"), L.T("Scorciatoie da tastiera", "Keyboard shortcuts"), MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         // Con più schermi WinForms mette il menu sullo schermo dove ne cade la parte più grande, non su quello del pulsante:
@@ -1424,6 +1455,8 @@ namespace CorbolPrompt
             copyOut.Click += delegate { var m = cur != null ? cur.View.MenuCommand : null; if (m == null) return; string s; lock (cur.Term.Sync) s = cur.Term.CommandOutput(m, 100000); try { if (s.Length > 0) Clipboard.SetText(s.Replace("\n", "\r\n")); } catch { } };
             var changes = new ToolStripMenuItem(L.T("Cosa ha cambiato questo comando...", "What this command changed...")) { ShortcutKeyDisplayString = L.T("Ctrl+Maiusc+Z", "Ctrl+Shift+Z") };
             changes.Click += delegate { if (cur != null && cur.View.MenuCommand != null) ShowChanges(cur, cur.View.MenuCommand); };
+            var asTable = new ToolStripMenuItem("⊞ " + L.T("Apri l'output come tabella", "Open the output as a table")) { ShortcutKeyDisplayString = L.T("Ctrl+Maiusc+D", "Ctrl+Shift+D") };
+            asTable.Click += delegate { if (cur != null && cur.View.MenuCommand != null) ShowTable(cur, cur.View.MenuCommand); };
             var sepLink = new ToolStripSeparator();
             termMenu.Opening += delegate
             {
@@ -1437,7 +1470,7 @@ namespace CorbolPrompt
                 showLink.Visible = k != null && !k.IsUrl;
                 explainFail.Visible = m != null;
                 var mc = cur != null ? cur.View.MenuCommand : null;
-                copyCmd.Visible = copyOut.Visible = mc != null;
+                copyCmd.Visible = copyOut.Visible = asTable.Visible = mc != null;
                 changes.Visible = mc != null && ((mc.Changes != null && !mc.Changes.Empty) || mc.Undone != null);
                 sepLink.Visible = k != null || m != null || mc != null;
                 if (k != null)
@@ -1446,7 +1479,7 @@ namespace CorbolPrompt
                     copyLink.Text = k.IsUrl ? L.T("Copia il link", "Copy link") : L.T("Copia il percorso", "Copy path");
                 }
             };
-            termMenu.Items.AddRange(new ToolStripItem[] { openLink, copyLink, showLink, explainFail, copyCmd, copyOut, changes, sepLink,
+            termMenu.Items.AddRange(new ToolStripItem[] { openLink, copyLink, showLink, explainFail, copyCmd, copyOut, asTable, changes, sepLink,
                 copy, paste, all, fav, new ToolStripSeparator(), find, print, explain, ask, new ToolStripSeparator(), clear });
         }
 
@@ -1566,6 +1599,7 @@ namespace CorbolPrompt
                 case Keys.Control | Keys.Shift | Keys.B: ToggleBroadcast(); return true;
                 case Keys.Control | Keys.Shift | Keys.F: OpenFind(); return true;
                 case Keys.Control | Keys.Shift | Keys.Z: ShowLastChanges(); return true;
+                case Keys.Control | Keys.Shift | Keys.D: ShowLastTable(); return true;
                 case Keys.F3: case Keys.Shift | Keys.F3: if (findBar.Visible && findBox.Text.Length > 0) { FindNext(keyData == Keys.F3); return true; } break;
                 case Keys.Control | Keys.F1: Help.Open(Help.Page("Guida-utente", "User-guide")); return true;
                 case Keys.Control | Keys.Shift | Keys.C: if (inTerm) { Copy(); return true; } break;
