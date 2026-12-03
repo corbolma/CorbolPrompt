@@ -1,0 +1,18 @@
+
+Configurazione IP di Windows
+
+
+Scheda Ethernet Ethernet:
+
+   Suffisso DNS specifico per connessione:
+   Indirizzo IPv6 locale rispetto al collegamento . : fe80::1c2d:3e4f:5a6b:7c8d%12
+   Indirizzo IPv4. . . . . . . . . . . . : 192.168.1.20
+   Subnet mask . . . . . . . . . . . . . : 255.255.255.0
+   Gateway predefinito . . . . . . . . . : 192.168.1.1
+   Server DNS . . . . . . . . . . . . . . : 1.1.1.1
+                                            8.8.8.8
+
+Scheda LAN wireless Wi-Fi:
+
+   Stato supporto. . . . . . . . . . . . : Supporto disconnesso
+   Suffisso DNS specifico per connessione:

@@ -1,0 +1,11 @@
+ Volume in drive C has no label.
+ Volume Serial Number is 1234-ABCD
+
+ Directory of C:\Data
+
+11/18/2026  05:05 PM    <DIR>          documents
+11/20/2026  09:30 AM            15,360 budget.xlsx
+11/22/2026  01:30 PM         2,457,600 sea photo.jpg
+11/21/2026  11:30 AM               812 notes.txt
+               3 File(s)      2,473,772 bytes
+               1 Dir(s)  98,765,432,100 bytes free

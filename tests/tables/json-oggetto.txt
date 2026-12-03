@@ -1,0 +1,8 @@
+{
+  "name": "corbolprompt",
+  "version": "0.7.0",
+  "private": true,
+  "tags": ["terminale", "lisp"],
+  "size": 866816,
+  "ratio": 0.75
+}

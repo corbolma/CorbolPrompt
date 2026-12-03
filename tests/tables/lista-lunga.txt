@@ -1,0 +1,9 @@
+
+Name        : CorbolPrompt
+Description : Terminale a schede per Windows con un assistente IA e un interprete Lisp integrato, scritto in C#
+              per .NET Framework
+Version     : 0.7.0
+
+Name        : CorbolPad
+Description : Editor di testo
+Version     : 1.2.0

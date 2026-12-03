@@ -1,0 +1,6 @@
+
+Status  Name      DisplayName
+------  ----      -----------
+Running Spooler   Spooler di stampa
+Stopped wuauserv  Windows Update
+Running WinDefend Servizio Microsoft Defender Antivirus

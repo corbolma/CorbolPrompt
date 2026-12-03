@@ -1,0 +1,6 @@
+
+Nome immagine                  PID Nome sessione    Sessione n. Utilizzo mem
+========================= ======== ================ =========== ============
+cmd.exe                       3088 Console                    1      6.384 K
+cmd.exe                      23756 Console                    1      8.176 K
+cmd.exe                       8248 Console                    1      8.580 K

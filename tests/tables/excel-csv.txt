@@ -1,0 +1,4 @@
+Prodotto;Quantità;Prezzo;Sconto
+Mele;12;1,20;5%
+Pere;5;2,35;0%
+Uva da tavola;1.250;3,10;12,5%

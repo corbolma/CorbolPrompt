@@ -1,0 +1,1 @@
+{"web": {"image": "nginx", "port": 80}, "db": {"image": "postgres", "port": 5432, "volume": "dati"}}

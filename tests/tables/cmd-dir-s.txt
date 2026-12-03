@@ -1,0 +1,24 @@
+ Il volume nell'unità C è Windows
+ Numero di serie del volume: 1234-ABCD
+
+ Directory di C:\Prove\dati
+
+03/12/2026  13:44    <DIR>          .
+03/12/2026  13:44    <DIR>          ..
+20/11/2026  09:30            15.360 bilancio.xlsx
+18/11/2026  17:05    <DIR>          documenti
+22/11/2026  13:30         2.457.600 foto mare.jpg
+21/11/2026  11:30               812 note.txt
+               3 File      2.473.772 byte
+
+ Directory di C:\Prove\dati\documenti
+
+18/11/2026  17:05    <DIR>          .
+03/12/2026  13:44    <DIR>          ..
+24/11/2026  17:30                96 elenco.csv
+23/11/2026  15:30            24.576 lettera.docx
+               2 File         24.672 byte
+
+     Totale file elencati:
+               5 File      2.498.444 byte
+               5 Directory  98.765.432.100 byte disponibili

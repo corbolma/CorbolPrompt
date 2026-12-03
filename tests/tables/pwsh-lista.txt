@@ -1,0 +1,15 @@
+
+Nome  : Mario Rossi
+Citta : Roma
+Eta   : 34
+Saldo : 1234,5
+
+Nome  : Anna Bianchi
+Citta : Milano
+Eta   : 41
+Saldo : -87,25
+
+Nome  : Luca Verdi
+Citta : Napoli
+Eta   : 29
+Saldo : 15000
