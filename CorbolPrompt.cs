@@ -829,7 +829,31 @@ namespace CorbolPrompt
             try { data = TableParse.Parse(output); }
             finally { Cursor = Cursors.Default; }
             var f = new TableForm(data, cmd);
+            f.AskAssistant = (q, details) => AskAboutTable(tab, q, details);
             f.Show(this);
+        }
+
+        // «✦ Chiedi all'assistente» nella finestra della tabella: va solo quella tabella, solo adesso.
+        // Se l'invio delle righe del terminale è spento, prima si chiede.
+        bool AskAboutTable(TermTab tab, string question, string details)
+        {
+            if (!Tabs.Contains(tab)) return false;
+            if (!AiSettings.SendScreen && MessageBox.Show(this,
+                    L.T("Hai spento l'invio delle righe del terminale all'assistente.\n\nMandare comunque questa tabella? Va solo lei, solo questa volta: l'impostazione resta com'è.",
+                        "You turned off sending terminal lines to the assistant.\n\nSend this table anyway? Only this table goes, only this time: the setting stays as it is."),
+                    L.T("Chiedi all'assistente", "Ask the assistant"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return false;
+            if (tab != cur) Activate(tab);
+            Activate();   // la finestra del terminale davanti: lì arriva la risposta
+            if (tab.Busy)
+            {
+                ShowAssistant();
+                MessageBox.Show(this, L.T("L'assistente sta ancora rispondendo in questa scheda: riprova quando ha finito.", "The assistant is still answering in this tab: try again when it has finished."),
+                    L.T("Chiedi all'assistente", "Ask the assistant"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return false;
+            }
+            Ask(question, details);
+            return true;
         }
 
         // Ctrl+Maiusc+D: l'ultimo comando finito della scheda che ha scritto qualcosa

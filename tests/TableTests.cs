@@ -182,6 +182,8 @@ namespace CorbolPrompt
             Check("separatore di Excel in italiano", TableForm.ListSeparator(), ';');
             Check("vuoti in fondo", TableForm.CompareKeys(null, 1.0, true) > 0 && TableForm.CompareKeys(1.0, null, false) < 0, true);
 
+            Charts();
+
             if (photos == null) return;
             foreach (var name in new[] { "pwsh-gci-recurse", "ipconfig", "cmd-tasklist", "json-oggetto" })
                 using (var f = new TableForm(TableParse.Parse(Read(name)), name))
@@ -191,6 +193,8 @@ namespace CorbolPrompt
                     f.Show();
                     if (name == "cmd-tasklist") f.SortBy(4, true);
                     if (name == "ipconfig") f.Flip();
+                    if (name == "pwsh-gci-recurse") { f.Width = 1100; f.ShowChart(true); }
+                    if (name == "cmd-tasklist") f.ShowChart(true);
                     Application.DoEvents();
                     using (var b = new System.Drawing.Bitmap(f.Width, f.Height))
                     {
@@ -199,6 +203,63 @@ namespace CorbolPrompt
                     }
                     f.Close();
                 }
+        }
+
+        static string Bars(List<ChartBar> bars)
+        {
+            return string.Join(", ", bars.Select(b => b.Label + "=" + b.Value.ToString(CultureInfo.InvariantCulture) + (b.Others ? "*" : "")));
+        }
+
+        // Grafico: i gruppi, le scelte di partenza, il filtro; il testo per l'assistente
+        static void Charts()
+        {
+            var t = TableParse.Parse(Read("pwsh-gci-recurse"));
+            var all = Enumerable.Range(0, t.Count).ToList();
+            Check("somma per cartella", Bars(TableChart.Groups(t, all, 3, 0, ChartOp.Sum, 10)), @"C:\Prove\dati=2473772, C:\Prove\dati\documenti=24672");
+            Check("righe per cartella", Bars(TableChart.Groups(t, all, -1, 0, ChartOp.Sum, 10)), @"C:\Prove\dati=4, C:\Prove\dati\documenti=2");
+            Check("media senza le celle vuote", Bars(TableChart.Groups(t, all, 3, 1, ChartOp.Average, 10)), "-a---=499688.8");
+            Check("massimo", Bars(TableChart.Groups(t, all, 3, 0, ChartOp.Max, 10)), @"C:\Prove\dati=2457600, C:\Prove\dati\documenti=24576");
+            Check("altri", Bars(TableChart.Groups(t, all, 3, 4, ChartOp.Sum, 3)), "foto mare.jpg=2457600, lettera.docx=24576, 3 others=16268*");
+            t = TableParse.Parse(Read("pwsh-tabella"));
+            Check("negativi", Bars(TableChart.Groups(t, Enumerable.Range(0, 3).ToList(), 3, 0, ChartOp.Sum, 10)), "Luca Verdi=15000, Mario Rossi=1234.5, Anna Bianchi=-87.25");
+            Check("dimensione scritta", TableChart.Format(2457600, ColKind.Size), "2,3 MB");
+            Check("numero scritto", TableChart.Format(1234.5, ColKind.Number), "1.234,5");
+            Check("percentuale scritta", TableChart.Format(12.5, ColKind.Percent), "12,5%");
+
+            using (var f = new TableForm(TableParse.Parse(Read("pwsh-gci-recurse")), "Get-ChildItem -Recurse"))
+            {
+                f.ShowChart(true);
+                Check("grafico: valore", f.ValueBox.Text, "Length");
+                Check("grafico: per", f.ByBox.Text, "Name");
+                Check("grafico: barre", Bars(f.Chart.Bars).Split(',')[0], "foto mare.jpg=2457600");
+                Check("grafico: titolo", f.Chart.Title, "Sum of Length by Name");
+                f.FilterBox.Text = "documenti"; f.Refill();
+                Check("grafico segue il filtro", Bars(f.Chart.Bars), "lettera.docx=24576, elenco.csv=96");
+                string d = f.AssistantDetails();
+                Check("assistente: comando", d.Contains("`Get-ChildItem -Recurse`"), true);
+                Check("assistente: filtro", d.Contains("Filter applied: \"documenti\" (3 rows shown)"), true);
+                Check("assistente: righe", d.Contains("C:\\Prove\\dati\\documenti\t-a---\t24/11/2026 17:30\t96\telenco.csv\n"), true);
+                Check("assistente: niente righe filtrate", d.Contains("bilancio.xlsx"), false);
+            }
+            using (var f = new TableForm(TableParse.Parse(Read("pwsh-servizi")), "Get-Service"))
+            {
+                f.ShowChart(true);
+                Check("senza numeri: righe", f.ValueBox.SelectedIndex, 0);
+                Check("senza numeri: per stato", f.ByBox.Text, "Status");
+                Check("senza numeri: barre", Bars(f.Chart.Bars), "Running=2, Stopped=1");
+            }
+            using (var f = new TableForm(TableParse.Parse(Read("cmd-tasklist")), "tasklist"))
+            {
+                f.ShowChart(true);
+                Check("tasklist: la memoria, non il PID", f.ValueBox.Text, "Utilizzo mem");
+            }
+            var big = new StringBuilder("[");
+            for (int i = 0; i < 3000; i++) big.Append(i > 0 ? "," : "").Append("{\"nome\":\"riga numero " + i + "\",\"valore\":" + i + "}");
+            using (var f = new TableForm(TableParse.Parse(big.Append("]").ToString()), "grande"))
+            {
+                string d = f.AssistantDetails();
+                Check("assistente: testo limitato", d.Length < 16000 && d.Contains("(Only the first "), true);
+            }
         }
 
         static void Numbers()

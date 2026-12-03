@@ -26,7 +26,16 @@ namespace CorbolPrompt
         readonly TextBox filter = new TextBox();
         readonly Label lInfo = new Label { AutoSize = false, AutoEllipsis = true, ForeColor = Color.DimGray };
         readonly Label lStatus = new Label { AutoSize = false, AutoEllipsis = true };
-        readonly Button bCols = new Button(), bFlip = new Button(), bCopy = new Button(), bSave = new Button(), bClose = new Button();
+        readonly Button bCols = new Button(), bFlip = new Button(), bCopy = new Button(), bSave = new Button(), bClose = new Button(),
+            bChart = new Button(), bAsk = new Button();
+        readonly SplitContainer split = new SplitContainer();   // a sinistra la tabella, a destra il grafico (chiuso all'inizio)
+        readonly TableChart chart = new TableChart();
+        readonly ComboBox cbValue = new ComboBox(), cbOp = new ComboBox(), cbBy = new ComboBox();
+        bool chartFilling;
+
+        // "✦ Chiedi all'assistente": domanda e dati della tabella; lo collega la finestra del terminale
+        // (senza, il pulsante non c'è). Restituisce false se la domanda non è partita.
+        public Func<string, string, bool> AskAssistant;
         readonly ContextMenuStrip headerMenu = new ContextMenuStrip();
         readonly Timer filterTimer = new Timer { Interval = 150 };
         List<int> view = new List<int>();   // righe di data mostrate, nell'ordine mostrato
@@ -68,7 +77,13 @@ namespace CorbolPrompt
             int sx = bFlip.Left + bFlip.PreferredSize.Width + 10; lStatus.SetBounds(sx, 66, 886 - sx, 20); lStatus.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             lStatus.TextAlign = ContentAlignment.TopRight; lStatus.ForeColor = Color.DimGray;
 
-            grid.SetBounds(14, 96, 872, 408); grid.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            split.SetBounds(14, 96, 872, 408); split.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            split.Orientation = Orientation.Vertical;
+            split.Panel2Collapsed = true;
+            split.Panel2MinSize = 220;
+            grid.Dock = DockStyle.Fill;
+            split.Panel1.Controls.Add(grid);
+            SetupChart();
             grid.VirtualMode = true;
             grid.ReadOnly = true;
             grid.AllowUserToAddRows = grid.AllowUserToDeleteRows = grid.AllowUserToResizeRows = false;
@@ -103,8 +118,10 @@ namespace CorbolPrompt
             bCopy.Text = L.T("Copia", "Copy");
             bSave.Text = L.T("Salva come CSV...", "Save as CSV...");
             bClose.Text = L.T("Chiudi", "Close");
+            bChart.Text = "▮ " + L.T("Grafico", "Chart");
+            bAsk.Text = "✦ " + L.T("Chiedi all'assistente...", "Ask the assistant...");
             int y = 514, x = 14;
-            foreach (var b in new[] { bCopy, bSave })
+            foreach (var b in new[] { bCopy, bSave, bChart, bAsk })
             {
                 b.AutoSize = true; b.MinimumSize = new Size(96, 32); b.Location = new Point(x, y);
                 b.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
@@ -116,6 +133,10 @@ namespace CorbolPrompt
             tips.SetToolTip(bCopy, L.T("Copia le righe e le colonne mostrate, da incollare in Excel", "Copy the rows and columns shown, to paste into Excel"));
             tips.SetToolTip(filter, L.T("Mostra solo le righe che contengono tutte le parole scritte, in una colonna qualunque", "Show only the rows that contain all the words typed, in any column"));
             tips.SetToolTip(bCols, L.T("Colonne da mostrare o nascondere", "Columns to show or hide"));
+            tips.SetToolTip(bChart, L.T("Grafico a barre delle righe mostrate: una colonna di numeri per ogni valore di un'altra colonna", "Bar chart of the rows shown: a column of numbers for each value of another column"));
+            tips.SetToolTip(bAsk, L.T("Manda all'assistente questa tabella (le righe e le colonne mostrate) con una domanda: solo quando premi qui", "Send this table (the rows and columns shown) to the assistant with a question: only when you click here"));
+            bChart.Click += delegate { ShowChart(split.Panel2Collapsed); };
+            bAsk.Click += delegate { Ask(); };
             bCopy.Click += delegate { CopyAll(); };
             bSave.Click += delegate { SaveCsv(); };
             bClose.Click += delegate { Close(); };
@@ -144,10 +165,189 @@ namespace CorbolPrompt
                 noSort.Enabled = sortCol >= 0;
             };
 
-            Controls.AddRange(new Control[] { lCmd, lInfo, lFilter, filter, bCols, bFlip, lStatus, grid, bClose });
+            Controls.AddRange(new Control[] { lCmd, lInfo, lFilter, filter, bCols, bFlip, lStatus, split, bClose });
             BuildColumns();
             lInfo.Text = Info();
+            ChartChoices();
             Refill();
+        }
+
+        // ---------- grafico ----------
+
+        class Choice
+        {
+            public string Text; public int Col;
+            public override string ToString() { return Text; }
+        }
+
+        public TableChart Chart { get { return chart; } }   // per i test
+        public ComboBox ValueBox { get { return cbValue; } }
+        public ComboBox OpBox { get { return cbOp; } }
+        public ComboBox ByBox { get { return cbBy; } }
+
+        void SetupChart()
+        {
+            var top = new Panel { Dock = DockStyle.Top, Height = 66, BackColor = Color.White };
+            var lv = new Label { Text = L.T("Valore:", "Value:"), AutoSize = true, Location = new Point(8, 9) };
+            var lb = new Label { Text = L.T("Per:", "By:"), AutoSize = true, Location = new Point(8, 41) };
+            foreach (var cb in new[] { cbValue, cbOp, cbBy }) { cb.DropDownStyle = ComboBoxStyle.DropDownList; cb.SelectedIndexChanged += delegate { if (!chartFilling) UpdateChart(); }; }
+            cbValue.SetBounds(58, 5, 170, 24);
+            cbOp.SetBounds(234, 5, 96, 24);
+            cbBy.SetBounds(58, 37, 170, 24);
+            cbOp.Items.AddRange(new object[] { L.T("somma", "sum"), L.T("media", "average"), L.T("massimo", "maximum") });
+            cbOp.SelectedIndex = 0;
+            top.Controls.AddRange(new Control[] { lv, cbValue, cbOp, lb, cbBy });
+            chart.Dock = DockStyle.Fill;
+            chart.Resize += delegate { if (!split.Panel2Collapsed) UpdateChart(); };
+            var menu = new ContextMenuStrip();
+            var copyPic = new ToolStripMenuItem(L.T("Copia l'immagine", "Copy the picture"));
+            copyPic.Click += delegate { try { using (var b = chart.Picture()) Clipboard.SetImage(b); } catch { } };
+            menu.Items.Add(copyPic);
+            chart.ContextMenuStrip = menu;
+            split.Panel2.BackColor = Color.White;
+            split.Panel2.Controls.Add(chart);
+            split.Panel2.Controls.Add(top);
+        }
+
+        public void ShowChart(bool show)
+        {
+            if (show == !split.Panel2Collapsed) return;
+            split.Panel2Collapsed = !show;
+            if (show)
+            {
+                try { split.SplitterDistance = Math.Max(200, split.Width * 11 / 20); } catch { }
+                UpdateChart();
+            }
+            bChart.Text = (show ? "▮ " + L.T("Nascondi il grafico", "Hide the chart") : "▮ " + L.T("Grafico", "Chart"));
+        }
+
+        static bool Numeric(ColKind k) { return k == ColKind.Number || k == ColKind.Size || k == ColKind.Percent; }
+
+        // Le scelte del grafico e quelle di partenza: per i valori le dimensioni, poi le percentuali, poi i
+        // numeri che non sembrano codici (Id, PID); per i gruppi il testo con più valori diversi (il Nome).
+        // Senza numeri: quante righe per la colonna di testo con meno valori diversi (lo Stato dei servizi).
+        void ChartChoices()
+        {
+            // dopo una colonna rinominata restano scelte quelle di prima
+            int oldVal = cbValue.SelectedItem != null ? ((Choice)cbValue.SelectedItem).Col : -2;
+            int oldBy = cbBy.SelectedItem != null ? ((Choice)cbBy.SelectedItem).Col : -2;
+            chartFilling = true;
+            cbValue.Items.Clear(); cbBy.Items.Clear();
+            cbValue.Items.Add(new Choice { Text = L.T("(numero di righe)", "(number of rows)"), Col = -1 });
+            var cols = grid.Columns.Cast<DataGridViewColumn>().OrderBy(c => c.DisplayIndex).ToList();
+            foreach (var c in cols)
+            {
+                int i = (int)c.Tag;
+                if (Numeric(data.Kinds[i])) cbValue.Items.Add(new Choice { Text = c.HeaderText, Col = i });
+                cbBy.Items.Add(new Choice { Text = c.HeaderText, Col = i });
+            }
+            var nums = cbValue.Items.Cast<Choice>().Skip(1).ToList();
+            var idLike = new System.Text.RegularExpressions.Regex(@"^(id|pid|si|n\.?|#|sessione.*|session.*|.*\bid)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            Choice val = nums.FirstOrDefault(c => data.Kinds[c.Col] == ColKind.Size)
+                      ?? nums.FirstOrDefault(c => data.Kinds[c.Col] == ColKind.Percent)
+                      ?? nums.FirstOrDefault(c => !idLike.IsMatch(c.Text.Trim()))
+                      ?? nums.FirstOrDefault();
+            var texts = cbBy.Items.Cast<Choice>().Where(c => data.Kinds[c.Col] == ColKind.Text)
+                .Select(c => new { c, n = data.Rows.Select(r => r[c.Col]).Distinct().Count() }).ToList();
+            Choice by;
+            if (val != null)
+                by = texts.OrderByDescending(t => t.n).Select(t => t.c).FirstOrDefault();
+            else
+                by = texts.Where(t => t.n >= 2 && t.n < data.Rows.Count).OrderBy(t => t.n).Select(t => t.c).FirstOrDefault()
+                  ?? texts.Select(t => t.c).FirstOrDefault();
+            if (oldVal > -2) val = cbValue.Items.Cast<Choice>().FirstOrDefault(c => c.Col == oldVal) ?? val;
+            if (oldBy > -2) by = cbBy.Items.Cast<Choice>().FirstOrDefault(c => c.Col == oldBy) ?? by;
+            cbValue.SelectedItem = val ?? cbValue.Items[0];
+            if (cbBy.Items.Count > 0) cbBy.SelectedItem = by ?? cbBy.Items[0];
+            chartFilling = false;
+        }
+
+        public void UpdateChart()
+        {
+            if (split.Panel2Collapsed || cbBy.SelectedItem == null) return;
+            var v = (Choice)cbValue.SelectedItem;
+            var by = (Choice)cbBy.SelectedItem;
+            bool count = v == null || v.Col < 0;
+            cbOp.Enabled = !count;
+            var op = count ? ChartOp.Count : (ChartOp)cbOp.SelectedIndex;
+            chart.Kind = count ? ColKind.Number : data.Kinds[v.Col];
+            chart.Title = count ? L.F("Righe per {0}", "Rows by {0}", by.Text)
+                : L.F("{0} di {1} per {2}", "{0} of {1} by {2}", op == ChartOp.Sum ? L.T("Somma", "Sum") : op == ChartOp.Average ? L.T("Media", "Average") : L.T("Massimo", "Maximum"), v.Text, by.Text);
+            chart.Bars = TableChart.Groups(data, view, count ? -1 : v.Col, by.Col, op, chart.Fits);
+            chart.Invalidate();
+        }
+
+        // ---------- assistente ----------
+
+        void Ask()
+        {
+            if (AskAssistant == null) return;
+            string q = InputBox(L.T("Chiedi all'assistente", "Ask the assistant"),
+                L.F("Cosa vuoi sapere di questa tabella? All'assistente vanno la domanda e le {0} righe mostrate, solo questa volta.",
+                    "What do you want to know about this table? The question and the {0} rows shown go to the assistant, only this time.", view.Count),
+                L.T("Cosa noti di interessante in questi dati?", "What do you notice in this data?"));
+            if (q == null) return;
+            if (AskAssistant(q, AssistantDetails())) lStatus.Text = L.T("Domanda mandata all'assistente", "Question sent to the assistant");
+        }
+
+        // Il testo che va all'assistente: il comando, come si è riconosciuto l'output, il filtro e le righe
+        // e colonne mostrate (separate da tabulazioni); se è troppo lungo, solo le prime righe e lo si dice.
+        public string AssistantDetails()
+        {
+            const int Max = 15000;
+            var sb = new StringBuilder();
+            sb.Append("The user opened the output of the command `").Append(command).Append("` as a table in CorbolPrompt");
+            sb.Append(" (recognized as ").Append(data.Format).Append(", ").Append(data.Rows.Count).Append(" rows").Append(flipped ? ", rows and columns swapped" : "").Append(").\n");
+            if (filter.Text.Trim().Length > 0) sb.Append("Filter applied: \"").Append(filter.Text.Trim()).Append("\" (").Append(view.Count).Append(" rows shown).\n");
+            if (sortCol >= 0) sb.Append("Sorted by \"").Append(grid.Columns.Cast<DataGridViewColumn>().First(c => (int)c.Tag == sortCol).HeaderText).Append(sortDesc ? "\" descending" : "\" ascending").Append(".\n");
+            var cols = ShownColumns();
+            sb.Append("Column types: ").Append(string.Join(", ", cols.Select(c => c.HeaderText + " = " + data.Kinds[(int)c.Tag].ToString().ToLowerInvariant()))).Append(".\n");
+            sb.Append("The rows and columns shown, tab-separated:\n```tsv\n");
+            sb.Append(string.Join("\t", cols.Select(c => Clean(c.HeaderText)))).Append("\n");
+            int n = 0;
+            foreach (int r in view)
+            {
+                string line = string.Join("\t", cols.Select(c => Clean(data.Rows[r][(int)c.Tag])));
+                if (sb.Length + line.Length > Max) break;
+                sb.Append(line).Append("\n");
+                n++;
+            }
+            sb.Append("```\n");
+            if (n < view.Count) sb.Append("(Only the first ").Append(n).Append(" of ").Append(view.Count).Append(" rows are included, to keep it short.)\n");
+            return sb.ToString();
+        }
+
+        // Una finestrella con una riga di testo: il testo scritto, o null se si annulla
+        string InputBox(string title, string label, string text)
+        {
+            using (var f = new Form
+            {
+                Text = title, FormBorderStyle = FormBorderStyle.FixedDialog,
+                MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false, StartPosition = FormStartPosition.CenterParent,
+                AutoScaleDimensions = new SizeF(96f, 96f), AutoScaleMode = AutoScaleMode.Dpi, Font = Font,
+                ClientSize = new Size(440, label == null ? 96 : 140), BackColor = Color.White
+            })
+            {
+                int y = 14;
+                if (label != null)
+                {
+                    var l = new Label { Text = label, AutoSize = false };
+                    l.SetBounds(12, 12, 416, 40);
+                    f.Controls.Add(l);
+                    y = 58;
+                }
+                var tb = new TextBox { Text = text };
+                tb.SetBounds(12, y, 416, 24);
+                var ok = new Button { Text = "OK", DialogResult = DialogResult.OK };
+                ok.SetBounds(250, y + 40, 86, 30);
+                var cancel = new Button { Text = L.T("Annulla", "Cancel"), DialogResult = DialogResult.Cancel };
+                cancel.SetBounds(342, y + 40, 86, 30);
+                f.Controls.AddRange(new Control[] { tb, ok, cancel });
+                f.AcceptButton = ok; f.CancelButton = cancel;
+                f.Shown += delegate { tb.SelectAll(); tb.Focus(); };
+                if (f.ShowDialog(this) != DialogResult.OK || tb.Text.Trim().Length == 0) return null;
+                return tb.Text.Trim();
+            }
         }
 
         public bool Flipped { get { return flipped; } }   // per i test
@@ -162,14 +362,19 @@ namespace CorbolPrompt
             grid.Columns.Clear();
             keys.Clear();
             sortCol = -1;
+            chartFilling = true;
+            cbValue.Items.Clear(); cbBy.Items.Clear();   // altre colonne: le scelte del grafico ripartono da capo
+            chartFilling = false;
             BuildColumns();
             lInfo.Text = Info();
+            ChartChoices();
             Refill();
         }
 
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
+            bAsk.Visible = AskAssistant != null;
             // Show(owner) non centra la finestra: la mettiamo al centro di quella del terminale
             if (Owner != null && StartPosition == FormStartPosition.CenterParent)
             {
@@ -276,6 +481,7 @@ namespace CorbolPrompt
             lStatus.Text = view.Count == data.Rows.Count
                 ? L.F("{0} righe", "{0} rows", data.Rows.Count)
                 : L.F("{0} righe di {1}", "{0} rows of {1}", view.Count, data.Rows.Count);
+            UpdateChart();   // il grafico segue il filtro
         }
 
         object[] SortKeys(int col)
@@ -330,23 +536,11 @@ namespace CorbolPrompt
 
         void RenameColumn(DataGridViewColumn col)
         {
-            using (var f = new Form
-            {
-                Text = L.T("Rinomina la colonna", "Rename the column"), FormBorderStyle = FormBorderStyle.FixedDialog,
-                MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false, StartPosition = FormStartPosition.CenterParent,
-                AutoScaleDimensions = new SizeF(96f, 96f), AutoScaleMode = AutoScaleMode.Dpi, Font = Font, ClientSize = new Size(340, 96)
-            })
-            {
-                var tb = new TextBox { Text = col.HeaderText };
-                tb.SetBounds(12, 14, 316, 24);
-                var ok = new Button { Text = "OK", DialogResult = DialogResult.OK };
-                ok.SetBounds(150, 54, 86, 30);
-                var cancel = new Button { Text = L.T("Annulla", "Cancel"), DialogResult = DialogResult.Cancel };
-                cancel.SetBounds(242, 54, 86, 30);
-                f.Controls.AddRange(new Control[] { tb, ok, cancel });
-                f.AcceptButton = ok; f.CancelButton = cancel;
-                if (f.ShowDialog(this) == DialogResult.OK && tb.Text.Trim().Length > 0) col.HeaderText = tb.Text.Trim();
-            }
+            string s = InputBox(L.T("Rinomina la colonna", "Rename the column"), null, col.HeaderText);
+            if (s == null) return;
+            col.HeaderText = s;
+            ChartChoices();   // i nomi nelle scelte del grafico
+            UpdateChart();
         }
 
         // ---------- Copia e CSV: le righe mostrate, le colonne visibili nell'ordine a schermo ----------
