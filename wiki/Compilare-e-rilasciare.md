@@ -8,6 +8,8 @@ build.bat
 ```
 crea `CorbolPrompt.exe` nella cartella del progetto. Se manca l'icona `corbolprompt.ico`, la genera `make-icon.ps1`.
 
+Test: `test-lisp.bat` (il Lisp, `tests\LispTests.cs`) e `test-undo.bat` (l'Annulla dei comandi, `tests\UndoTests.cs`). Non entrano nell'exe; vanno lanciati dopo ogni modifica alle parti che provano e prima di ogni versione.
+
 ## I file
 | File | Contenuto |
 |---|---|
@@ -22,6 +24,7 @@ crea `CorbolPrompt.exe` nella cartella del progetto. Se manca l'icona `corbolpro
 | `Assistant.cs` | istruzioni per l'assistente e lettura delle risposte (blocchi di codice → pulsanti ▶) |
 | `Ai.cs`, `AiLocal.cs` | servizi dell'assistente (Claude Code, API, compatibili OpenAI, locale) e impostazioni |
 | `Favorites.cs` | preferiti e finestra per gestirli |
+| `Undo.cs`, `UndoForm.cs` | Annulla dei comandi: copia di riserva della cartella, confronto a fine comando, annullamento; finestra dei cambiamenti e delle differenze |
 | `Welcome.cs` | presentazione del primo avvio e collegamenti alla guida |
 | `Updater.cs`, `Setup.cs` | aggiornamenti da GitHub e installer |
 | `Lang.cs`, `lang\` | lingue dell'interfaccia |

@@ -28,6 +28,12 @@ Installa [Claude Code](https://claude.com/claude-code) e fai il login una volta 
 ### Cosa vede l'assistente? Esegue comandi da solo?
 Vede la tua domanda, la shell e la cartella della scheda, i nomi delle altre schede e, se l'opzione è accesa, le ultime righe dello schermo e il testo selezionato. **Non esegue niente da solo**: i comandi che propone partono solo quando premi il loro pulsante ▶. Con Claude Code l'assistente gira senza strumenti: non legge file e non esegue comandi; se lo permetti può [[cercare su internet|Assistente-IA#ricerca-su-internet]], e basta. L'elenco completo è in [[Assistente IA|Assistente-IA#cosa-viene-mandato]].
 
+### Un comando ha cancellato o rovinato dei file: posso rimetterli com'erano?
+Se il comando è partito in PowerShell, nel Prompt dei comandi o nel Lisp e i file erano nella sua cartella corrente, sì: clic su **± N file** a destra del comando (o **Ctrl+Maiusc+Z** per l'ultimo) e poi **↶ Annulla**. Vedi [[Guida utente|Guida-utente#file-cambiati-dai-comandi-e-annulla]], anche per i limiti.
+
+### Dopo un comando non compare «± N file»
+Compare solo se il comando ha cambiato dei file nella **cartella corrente** e solo in PowerShell, nel Prompt dei comandi e nel Lisp (non in WSL e Git Bash). Non compare nella radice di un disco (`C:\`), nella cartella di Windows e se la funzione è spenta (**⋯ → Mostra i file cambiati dai comandi**).
+
 ### Le schede non si sono riaperte
 Si riaprono le schede della finestra principale chiusa per ultima. Le finestre aperte con **Apri in CorbolPrompt** su una cartella non cambiano le schede da riaprire. I comandi che erano in corso non vengono rilanciati.
 

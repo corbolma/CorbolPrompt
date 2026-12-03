@@ -28,6 +28,12 @@ Install [Claude Code](https://claude.com/claude-code) and log in once (type `cla
 ### What does the assistant see? Does it run commands by itself?
 It sees your question, the tab's shell and folder, the names of the other tabs and, if the option is on, the last lines of the screen and the selected text. **It runs nothing by itself**: the commands it suggests start only when you press their ▶ button. With Claude Code the assistant runs without tools: it doesn't read files or run commands; if you allow it, it can [[search the internet|AI-assistant#internet-search]], and nothing else. The full list is in [[AI assistant|AI-assistant#what-is-sent]].
 
+### A command deleted or broke some files: can I put them back?
+If the command ran in PowerShell, Command Prompt or Lisp and the files were in its current folder, yes: click **± N files** to the right of the command (or **Ctrl+Shift+Z** for the last one), then **↶ Undo**. See the [[User guide|User-guide#files-changed-by-commands-and-undo]], also for the limits.
+
+### No «± N files» appears after a command
+It appears only if the command changed files in the **current folder**, and only in PowerShell, Command Prompt and Lisp (not in WSL and Git Bash). It does not appear in a drive root (`C:\`), in the Windows folder, or if the feature is off (**⋯ → Show files changed by commands**).
+
 ### The tabs didn't come back
 The tabs of the main window closed last come back. Windows opened with **Open in CorbolPrompt** on a folder don't change the tabs to reopen. Commands that were running are not started again.
 

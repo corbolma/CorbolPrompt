@@ -72,6 +72,31 @@ Command Prompt does not report the exit code, so there are no red marks there; n
 ### Moving between commands
 **Ctrl+Shift+↑** brings the previous command to the top of the screen, **Ctrl+Shift+↓** the next one (a light blue mark in the margin shows where you are); handy with long output. Right-click a command's lines: **Copy the command** and **Copy the command's output** (only its output, without the prompt).
 
+### Files changed by commands and Undo
+In PowerShell, Command Prompt and Lisp, CorbolPrompt watches which files each command changes in the **current folder** and shows it to the right of the command: **± 3 files**. The colour tells what happened: **green** only new files, **red** some files deleted, **yellow** files modified or renamed. Hover over it to see the list.
+
+A click on the label (or right-click the command → *What this command changed...*, or **Ctrl+Shift+Z** for the tab's last command) opens the changes window:
+- the list of files: `+` created, `~` modified, `−` deleted, `→` renamed or moved, with the sizes before and after;
+- **↶ Undo** puts the ticked files back as they were: modified and deleted files come back with their old content and date, files created by the command go to the **Recycle Bin**, renamed files get their old name back. Untick the ones to leave as they are;
+- **↷ Redo** puts the files back as the command left them: the Undo itself can be undone. In the terminal the label becomes **↶ undone**;
+- **Differences** (or double click) shows the changed lines of a text file: in red as it was, in green as it is;
+- **Show in File Explorer**.
+
+If a file was **changed again after the command** (by you, another command or a program), Undo asks before touching it; the current version is saved and ↷ Redo brings it back.
+
+How it works: while you are at the prompt CorbolPrompt keeps a **backup copy** of the current folder, updated when files change, in `%LOCALAPPDATA%\CorbolPrompt\undo` (each content stored once). On Enter it remembers how the folder was, and when the command ends it compares.
+
+Good to know:
+- only the **current folder** and its subfolders are protected: a command that changes files elsewhere (`del C:\other\x.txt`) is not seen;
+- up to **20,000 files** and **500 MB** per folder; a file larger than **50 MB** is shown but cannot be put back (renaming it can still be undone). In the window, files that cannot be undone are grey, with the reason;
+- `.git` and `node_modules` are not copied: if they change a single line appears, *folder excluded*. `AppData` folders are ignored; a drive root (`C:\`) and the Windows folder are not watched;
+- everything that changes in the folder while the command runs is shown, even if another program changed it (an editor that autosaves);
+- right after entering a large folder the copy may not be ready yet: the window says so and those files cannot be undone;
+- it does not undo what is not in files: registry, installed programs, network, databases;
+- copies are kept **7 days**, **2 GB** at most in total; they are cleaned up at startup.
+
+Turn it off from **⋯ → Show files changed by commands (Undo)**. The limits can be changed in `settings.txt`: `undo.max.files`, `undo.max.folder.mb`, `undo.max.file.mb`, `undo.store.mb`, `undo.days`.
+
 ### Notification when a command finishes
 When a command that takes at least **10 seconds** finishes in a tab you are not looking at, a **dot** appears on the tab name: green if it succeeded, red if it failed; it goes away when you open the tab. If CorbolPrompt is in the background or minimized, its taskbar icon flashes and a **Windows notification** shows the command and how long it took: click it to go back to the tab. Turn it off with **⋯ → Notify when a long command finishes**. Works in PowerShell, Command Prompt and Lisp.
 
@@ -79,7 +104,7 @@ When a command that takes at least **10 seconds** finishes in a tab you are not 
 Dragging files or folders from File Explorer onto the terminal types their **path**, quoted when needed and in the shell's format (`/mnt/c/...` in WSL, `/c/...` in Git Bash, a string in Lisp). The command does not run: complete it and press Enter.
 
 ## The terminal's right-click menu
-*Open*, *Copy link*, *Show in File Explorer* (on a link), *Explain this command's error* (on a failed command), *Copy*, *Paste*, *Select all*, *Add to favorites...* (with text selected), *Find in text...*, *Print...*, *Explain the selection / the screen with the assistant*, *Ask the assistant...*, *Clear the screen history*.
+*Open*, *Copy link*, *Show in File Explorer* (on a link), *Explain this command's error* (on a failed command), *What this command changed...* (on a command that changed files), *Copy*, *Paste*, *Select all*, *Add to favorites...* (with text selected), *Find in text...*, *Print...*, *Explain the selection / the screen with the assistant*, *Ask the assistant...*, *Clear the screen history*.
 
 ## The assistant
 *What you can ask, with examples, and the AI commands in Lisp: see [[AI assistant|AI-assistant]].*
@@ -136,6 +161,7 @@ The menu stays open while you move the mouse: it closes when you choose an item,
 | Language | changes right away, without closing the tabs |
 | Suggest favorites below the terminal | shows or hides the favorites bar |
 | Notify when a long command finishes | dot on the tab and Windows notification |
+| Show files changed by commands (Undo) | see [Files changed by commands and Undo](#files-changed-by-commands-and-undo) |
 | Welcome tour..., User guide, Lisp guide | the first-run tour and these pages |
 | Keyboard shortcuts | the list of keys |
 | Check for updates, Update automatically | see [[Installation]] |
@@ -155,6 +181,7 @@ The menu stays open while you move the mouse: it closes when you choose an item,
 | Ctrl+Shift+F | find in text |
 | F3 / Shift+F3 | previous / next result |
 | Ctrl+Shift+↑ / ↓ | previous / next command |
+| Ctrl+Shift+Z | files changed by the last command, with Undo |
 | Ctrl+click | open the address or path under the mouse |
 | Ctrl+F1 | this guide |
 | Shift+PgUp / PgDn | scroll the screen history |
@@ -172,5 +199,7 @@ In `%APPDATA%\CorbolPrompt`:
 | `favorites.json` | favorites |
 | `lisp-history.txt` | the Lisp tab history |
 | `init.lisp` | if you create it, it is loaded when each Lisp tab opens |
+
+The backup copies for command Undo are in `%LOCALAPPDATA%\CorbolPrompt\undo` (they can be deleted while the app is closed).
 
 The local assistant downloads its files to `%LOCALAPPDATA%\CorbolPrompt\ai` (or uses those already downloaded by another Corbol app).

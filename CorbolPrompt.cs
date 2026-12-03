@@ -398,6 +398,7 @@ namespace CorbolPrompt
                 StartLink();
                 UpdateService();
                 Updater.CheckIfDue(this);
+                CleanupUndoStore();
                 // presentazione al primo avvio (una volta sola)
                 if (!Settings.Get("welcome", false))
                 {
@@ -737,7 +738,7 @@ namespace CorbolPrompt
         void AttachGuard(TermTab tab)
         {
             if (!Settings.Get("undo.enabled", true) || !SupportsUndo(tab.Shell) || Store == null) return;
-            var guard = tab.Guard = new FolderGuard(Store, null);
+            var guard = tab.Guard = new FolderGuard(Store, UndoLimitsFromSettings());
             var term = tab.Term;
             term.CwdChanged += delegate { if (tab.Guard == guard) guard.Watch(term.Cwd); };   // dentro lock Term.Sync
             tab.View.CommandStarting += delegate { if (tab.Guard == guard) guard.Begin(); };
@@ -752,6 +753,37 @@ namespace CorbolPrompt
                 });
             };
             if (term.Cwd != null) guard.Watch(term.Cwd);
+        }
+
+        // Limiti della copia di riserva, modificabili in settings.txt
+        static UndoLimits UndoLimitsFromSettings()
+        {
+            return new UndoLimits
+            {
+                MaxFiles = Math.Max(100, Settings.Get("undo.max.files", 20000)),
+                MaxBytes = Math.Max(1, Settings.Get("undo.max.folder.mb", 500)) * (1L << 20),
+                MaxFileBytes = Math.Max(1, Settings.Get("undo.max.file.mb", 50)) * (1L << 20)
+            };
+        }
+
+        // Accende o spegne la sorveglianza in tutte le schede aperte
+        void SetUndoEnabled(bool on)
+        {
+            foreach (var t in Tabs)
+            {
+                if (on && t.Guard == null) AttachGuard(t);
+                else if (!on && t.Guard != null) { t.Guard.Dispose(); t.Guard = null; }
+            }
+        }
+
+        // All'avvio, in background: via le copie più vecchie di undo.days giorni e, oltre undo.store.mb, le meno usate
+        void CleanupUndoStore()
+        {
+            var st = Store;
+            if (st == null) return;
+            long max = Math.Max(100, Settings.Get("undo.store.mb", 2048)) * (1L << 20);
+            int days = Math.Max(1, Settings.Get("undo.days", 7));
+            System.Threading.ThreadPool.QueueUserWorkItem(_ => { try { st.Cleanup(max, TimeSpan.FromDays(days)); } catch { } });
         }
 
         // La finestra dei file cambiati da un comando, con Annulla e Rifai
@@ -1200,6 +1232,8 @@ namespace CorbolPrompt
             showBar.CheckedChanged += delegate { Settings.Set("fav.bar", showBar.Checked); Settings.Save(); UpdateFavBar(); };
             var notify = new ToolStripMenuItem(L.T("Avvisa quando finisce un comando lungo", "Notify when a long command finishes")) { Checked = Settings.Get("notify.done", true), CheckOnClick = true };
             notify.CheckedChanged += delegate { Settings.Set("notify.done", notify.Checked); Settings.Save(); };
+            var undoItem = new ToolStripMenuItem(L.T("Mostra i file cambiati dai comandi (Annulla)", "Show files changed by commands (Undo)")) { Checked = Settings.Get("undo.enabled", true), CheckOnClick = true };
+            undoItem.CheckedChanged += delegate { Settings.Set("undo.enabled", undoItem.Checked); Settings.Save(); SetUndoEnabled(undoItem.Checked); };
             var welcome = new ToolStripMenuItem(L.T("Benvenuto...", "Welcome tour..."));
             welcome.Click += delegate { WelcomeForm.ShowFor(this); };
             var guide = new ToolStripMenuItem(L.T("Guida", "User guide")) { ShortcutKeyDisplayString = "Ctrl+F1" };
@@ -1221,7 +1255,7 @@ namespace CorbolPrompt
                 dd.AddRange(new ToolStripItem[] { upd, new ToolStripSeparator() });
             }
             dd.AddRange(new ToolStripItem[] { newSub, defShell, openIn, new ToolStripSeparator(), aiSettings, new ToolStripSeparator(), bigger, smaller, normal,
-                                              new ToolStripSeparator(), findItem, printItem, tileItem, bcItem, lang, showBar, notify, new ToolStripSeparator(), welcome, guide, lispGuide, keys, new ToolStripSeparator(), check, autoUpd, about });
+                                              new ToolStripSeparator(), findItem, printItem, tileItem, bcItem, lang, showBar, notify, undoItem, new ToolStripSeparator(), welcome, guide, lispGuide, keys, new ToolStripSeparator(), check, autoUpd, about });
         }
 
         void SetLanguage(string code)
@@ -1283,14 +1317,16 @@ namespace CorbolPrompt
                 "Ctrl+C con del testo selezionato  copia (senza selezione interrompe il comando)\nCtrl+V o clic destro → Incolla  incolla\n" +
                 "Ctrl+Maiusc+A  assistente\nCtrl+Maiusc+P  preferiti (Maiusc+clic incolla senza eseguire)\nCtrl+Maiusc+G  affianca tutte le schede / una alla volta\n" +
                 "Ctrl+Maiusc+B  scrivi in tutte le schede affiancate\nCtrl+Maiusc+F  cerca nel testo (F3 / Maiusc+F3 risultato precedente / successivo)\nCtrl+Maiusc+↑ / ↓  comando precedente / successivo\n" +
+                "Ctrl+Maiusc+Z  file cambiati dall'ultimo comando, per annullarli\n" +
                 "Maiusc+PagSu / PagGiù o rotellina  scorre la cronologia dello schermo\nCtrl++ / Ctrl+- / Ctrl+0  dimensione del carattere\n" +
-                "Doppio clic  seleziona una parola\nCtrl+clic su un indirizzo o un percorso  lo apre\nClic sul segno rosso a sinistra di un comando  l'assistente spiega l'errore\nTrascinare un file sul terminale  ne scrive il percorso",
+                "Doppio clic  seleziona una parola\nCtrl+clic su un indirizzo o un percorso  lo apre\nClic sul segno rosso a sinistra di un comando  l'assistente spiega l'errore\nClic su «± N file» a destra di un comando  i file che ha cambiato, con Annulla\nTrascinare un file sul terminale  ne scrive il percorso",
                 "Ctrl+Shift+T  new tab\nCtrl+Shift+W  close the tab\nCtrl+Tab / Ctrl+Shift+Tab  next / previous tab\n" +
                 "Ctrl+C with text selected  copy (without a selection it interrupts the command)\nCtrl+V or right click → Paste  paste\n" +
                 "Ctrl+Shift+A  assistant\nCtrl+Shift+P  favorites (Shift+click pastes without running)\nCtrl+Shift+G  all tabs side by side / one at a time\n" +
                 "Ctrl+Shift+B  type in all tiled tabs\nCtrl+Shift+F  find in text (F3 / Shift+F3 previous / next result)\nCtrl+Shift+↑ / ↓  previous / next command\n" +
+                "Ctrl+Shift+Z  files changed by the last command, to undo them\n" +
                 "Shift+PgUp / PgDn or mouse wheel  scroll the screen history\nCtrl++ / Ctrl+- / Ctrl+0  text size\n" +
-                "Double click  select a word\nCtrl+click on an address or a path  open it\nClick the red mark left of a command  the assistant explains the error\nDrag a file onto the terminal  types its path"), L.T("Scorciatoie da tastiera", "Keyboard shortcuts"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                "Double click  select a word\nCtrl+click on an address or a path  open it\nClick the red mark left of a command  the assistant explains the error\nClick «± N files» right of a command  the files it changed, with Undo\nDrag a file onto the terminal  types its path"), L.T("Scorciatoie da tastiera", "Keyboard shortcuts"), MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         // Con più schermi WinForms mette il menu sullo schermo dove ne cade la parte più grande, non su quello del pulsante:

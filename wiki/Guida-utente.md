@@ -72,6 +72,31 @@ Il Prompt dei comandi non fa sapere il codice di uscita, quindi lì i segni ross
 ### Spostarsi tra i comandi
 **Ctrl+Maiusc+↑** porta in cima allo schermo il comando precedente, **Ctrl+Maiusc+↓** il successivo (un segno azzurro nel margine indica dove sei); utile nei lunghi output. Tasto destro sulle righe di un comando: **Copia il comando** e **Copia l'output del comando** (solo il suo output, senza prompt).
 
+### File cambiati dai comandi e Annulla
+In PowerShell, nel Prompt dei comandi e nel Lisp CorbolPrompt guarda quali file cambia ogni comando nella **cartella corrente** e lo scrive a destra del comando: **± 3 file**. Il colore dice cosa è successo: **verde** solo file nuovi, **rosso** qualche file eliminato, **giallo** file modificati o rinominati. Passandoci sopra col mouse si vede l'elenco.
+
+Un clic sull'etichetta (o tasto destro sul comando → *Cosa ha cambiato questo comando...*, o **Ctrl+Maiusc+Z** per l'ultimo comando della scheda) apre la finestra dei cambiamenti:
+- l'elenco dei file: `+` creato, `~` modificato, `−` eliminato, `→` rinominato o spostato, con le dimensioni prima e dopo;
+- **↶ Annulla** rimette com'erano i file spuntati: i file modificati ed eliminati tornano con il contenuto e la data di prima, quelli creati dal comando vanno nel **Cestino**, quelli rinominati riprendono il loro nome. Togli la spunta a quelli da lasciare così;
+- **↷ Rifai** rimette i file come li aveva lasciati il comando: l'Annulla stesso si può annullare. Sul terminale l'etichetta diventa **↶ annullato**;
+- **Differenze** (o doppio clic) mostra le righe cambiate di un file di testo: in rosso com'era, in verde com'è;
+- **Mostra in Esplora file**.
+
+Se un file è stato **cambiato di nuovo dopo il comando** (da te, da un altro comando o da un programma), l'Annulla chiede conferma prima di toccarlo; la versione di adesso viene salvata e ↷ Rifai la riporta.
+
+Come funziona: mentre sei al prompt CorbolPrompt tiene una **copia di riserva** della cartella corrente, aggiornata quando i file cambiano, in `%LOCALAPPDATA%\CorbolPrompt\undo` (ogni contenuto una volta sola). All'Invio ricorda com'era la cartella e a fine comando la confronta.
+
+Cosa sapere:
+- si protegge **solo la cartella corrente** e le sue sottocartelle: un comando che cambia file altrove (`del C:\altro\x.txt`) non si vede;
+- fino a **20.000 file** e **500 MB** per cartella; un file più grande di **50 MB** si vede, ma non si può rimettere com'era (si può comunque annullare una sua rinomina). Nella finestra i file che non si possono annullare sono grigi, con il motivo;
+- `.git` e `node_modules` non si copiano: se cambiano compare una riga sola, *cartella esclusa*. Le cartelle `AppData` si ignorano; la radice di un disco (`C:\`) e la cartella di Windows non si sorvegliano;
+- si vede tutto quello che cambia nella cartella mentre il comando gira, anche se a cambiarlo è un altro programma (un editor che salva da solo);
+- subito dopo essere entrati in una cartella grande la copia potrebbe non essere ancora pronta: la finestra lo dice e quei file non si possono annullare;
+- non annulla quello che non sta nei file: registro di sistema, programmi installati, rete, database;
+- le copie restano **7 giorni**, al massimo **2 GB** in tutto; si puliscono all'avvio.
+
+Si spegne da **⋯ → Mostra i file cambiati dai comandi (Annulla)**. I limiti si cambiano in `settings.txt`: `undo.max.files`, `undo.max.folder.mb`, `undo.max.file.mb`, `undo.store.mb`, `undo.days`.
+
 ### Avviso a fine comando
 Quando un comando che dura almeno **10 secondi** finisce in una scheda che non stai guardando, sul nome della scheda compare un **pallino**: verde se è andato bene, rosso se è fallito; sparisce aprendo la scheda. Se CorbolPrompt è in secondo piano o ridotto a icona, la sua icona lampeggia nella barra delle applicazioni e arriva una **notifica di Windows** con il comando e la durata: un clic riporta alla scheda. Si spegne da **⋯ → Avvisa quando finisce un comando lungo**. Funziona in PowerShell, nel Prompt dei comandi e nel Lisp.
 
@@ -79,7 +104,7 @@ Quando un comando che dura almeno **10 secondi** finisce in una scheda che non s
 Trascinando file o cartelle da Esplora file sul terminale se ne scrive il **percorso**, tra virgolette se serve e nel formato della shell (`/mnt/c/...` in WSL, `/c/...` in Git Bash, stringa nel Lisp). Il comando non parte: completi e premi Invio.
 
 ### Il menu del tasto destro sul terminale
-*Apri*, *Copia il link*, *Mostra in Esplora file* (su un link), *Spiega l'errore di questo comando* (su un comando fallito), *Copia*, *Incolla*, *Seleziona tutto*, *Aggiungi ai preferiti...* (con del testo selezionato), *Cerca nel testo...*, *Stampa...*, *Spiega la selezione / lo schermo con l'assistente*, *Chiedi all'assistente...*, *Cancella la cronologia dello schermo*.
+*Apri*, *Copia il link*, *Mostra in Esplora file* (su un link), *Spiega l'errore di questo comando* (su un comando fallito), *Cosa ha cambiato questo comando...* (su un comando che ha cambiato dei file), *Copia*, *Incolla*, *Seleziona tutto*, *Aggiungi ai preferiti...* (con del testo selezionato), *Cerca nel testo...*, *Stampa...*, *Spiega la selezione / lo schermo con l'assistente*, *Chiedi all'assistente...*, *Cancella la cronologia dello schermo*.
 
 ## L'assistente
 *Cosa si può chiedere, con esempi, e i comandi dell'IA nel Lisp: vedi [[Assistente IA|Assistente-IA]].*
@@ -136,6 +161,7 @@ Il menu resta aperto mentre sposti il mouse: si chiude scegliendo una voce, clic
 | Lingua | cambia subito, senza chiudere le schede |
 | Suggerisci i preferiti sotto il terminale | mostra o nasconde la barra dei preferiti |
 | Avvisa quando finisce un comando lungo | pallino sulla scheda e notifica di Windows |
+| Mostra i file cambiati dai comandi (Annulla) | vedi [File cambiati dai comandi e Annulla](#file-cambiati-dai-comandi-e-annulla) |
 | Benvenuto..., Guida, Guida al Lisp | la presentazione iniziale e queste pagine |
 | Scorciatoie da tastiera | l'elenco dei tasti |
 | Controlla aggiornamenti, Aggiorna automaticamente | vedi [[Installazione]] |
@@ -155,6 +181,7 @@ Il menu resta aperto mentre sposti il mouse: si chiude scegliendo una voce, clic
 | Ctrl+Maiusc+F | cerca nel testo |
 | F3 / Maiusc+F3 | risultato precedente / successivo |
 | Ctrl+Maiusc+↑ / ↓ | comando precedente / successivo |
+| Ctrl+Maiusc+Z | file cambiati dall'ultimo comando, con Annulla |
 | Ctrl+clic | apre l'indirizzo o il percorso sotto il mouse |
 | Ctrl+F1 | questa guida |
 | Maiusc+PagSu / PagGiù | scorre la cronologia dello schermo |
@@ -172,5 +199,7 @@ In `%APPDATA%\CorbolPrompt`:
 | `favorites.json` | i preferiti |
 | `lisp-history.txt` | la cronologia della scheda Lisp |
 | `init.lisp` | se lo crei, viene caricato all'apertura di ogni scheda Lisp |
+
+Le copie di riserva per l'Annulla dei comandi sono in `%LOCALAPPDATA%\CorbolPrompt\undo` (si possono cancellare a app chiusa).
 
 L'assistente locale scarica i suoi file in `%LOCALAPPDATA%\CorbolPrompt\ai` (o usa quelli già scaricati da un'altra app Corbol).

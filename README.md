@@ -5,6 +5,7 @@ Terminale a schede per Windows con un assistente IA e un interprete Lisp integra
 - **Shell vere** in ogni scheda: PowerShell 7, Windows PowerShell, Prompt dei comandi, WSL (Linux) e Git Bash (se installati). Girano nella console virtuale di Windows (ConPTY) e quindi funzionano colori, programmi a schermo intero (vi, less, edit...), cronologia scorrevole e ridimensionamento.
 - **Schede** come in CorbolPad: `+` o Ctrl+Maiusc+T per una nuova scheda, `▾` per scegliere la shell, Ctrl+Tab per passare dall'una all'altra, tasto destro per duplicare, riavviare, chiudere o aprire la cartella. Alla riapertura tornano le schede di prima, nelle loro cartelle.
 - **Assistente** come negli altri Corbol (Claude Code con più account, Claude API, servizi compatibili OpenAI, assistente locale): vede la shell, la cartella e, se lo permetti, le ultime righe dello schermo. Spiega errori e output e propone comandi: ognuno diventa un pulsante ▶ che lo esegue nella scheda giusta, solo quando lo premi. Il servizio e l'account in uso sono sempre scritti in cima al pannello.
+- **Annulla dei comandi**: in PowerShell, nel Prompt dei comandi e nel Lisp, a destra di ogni comando che ha cambiato dei file nella cartella corrente compare **± N file** (verde: solo nuovi, rosso: qualcosa eliminato, giallo: modificati). Un clic, o Ctrl+Maiusc+Z per l'ultimo comando, apre l'elenco con **↶ Annulla** (i file tornano com'erano, quelli nuovi vanno nel Cestino), **↷ Rifai** e le differenze. Funziona grazie a una copia di riserva della cartella corrente in `%LOCALAPPDATA%\CorbolPrompt\undo` (fino a 20.000 file e 500 MB per cartella, 50 MB per file; `.git` e `node_modules` escluse; copie tenute 7 giorni, al massimo 2 GB). Si spegne dal menu ⋯.
 - **Preferiti** (★ nella barra o Ctrl+Maiusc+P): i comandi da riusare. Si aggiungono selezionando un comando nel terminale → tasto destro → *Aggiungi ai preferiti*, o dal tasto destro su un comando proposto dall'assistente. Clic = esegue, Maiusc+clic = incolla senza eseguire; *Gestisci i preferiti...* per nome, descrizione, shell, modifica e ordine. La descrizione si riempie da sola con la spiegazione dell'assistente quando salvi un suo comando; altrimenti *Descrivi con l'assistente* la fa scrivere a lui. Sotto il terminale una barra suggerisce i preferiti adatti alla shell della scheda attiva (si spegne dal menu ⋯); nel menu ★ quelli delle altre shell sono in *Altre shell*. Sono in `%APPDATA%\CorbolPrompt\favorites.json`.
 - **Lisp**: una scheda "Lisp (CorbolPrompt)" con un piccolo Common Lisp interpretato: numeri interi grandi, liste, vettori, tabelle hash, `defun`, `defmacro` con quasiquote, `loop`, `defstruct`, `format`, `handler-case`, ricorsione in coda. In più comandi di sistema: `(sh "dir")`, `(pwsh "Get-Date")`, `(run "git status")`, `(cd "..")`, `(ls)`, `(read-file "f.txt")`. Scrivi `(help)` per un riepilogo. Il file `%APPDATA%\CorbolPrompt\init.lisp`, se c'è, viene caricato all'apertura di ogni scheda Lisp.
 
@@ -22,6 +23,7 @@ La guida completa è la [wiki del progetto](https://github.com/corbolma/CorbolPr
 | Ctrl+V, tasto destro → Incolla | incolla |
 | Ctrl+Maiusc+A | assistente |
 | Ctrl+Maiusc+P | preferiti |
+| Ctrl+Maiusc+Z | file cambiati dall'ultimo comando, con Annulla |
 | Maiusc+PagSu/PagGiù, rotellina | scorre la cronologia dello schermo |
 | Ctrl++ / Ctrl+- / Ctrl+0, Ctrl+rotellina | dimensione del carattere |
 
@@ -37,6 +39,7 @@ La lingua si cambia dal menu ⋯ → Lingua, subito, senza chiudere le schede.
 
 `build.bat` usa il compilatore C# incluso in Windows (.NET Framework 4.x): non serve installare niente.
 `test-lisp.bat` compila ed esegue i test del Lisp (`tests\LispTests.cs`, fuori dall'exe): va lanciato dopo ogni modifica al Lisp.
+`test-undo.bat` compila ed esegue i test dell'Annulla dei comandi (`tests\UndoTests.cs`): va lanciato dopo ogni modifica a `Undo.cs` o `UndoForm.cs`.
 `make-icon.ps1` rigenera l'icona; `lang-check.ps1` aggiorna `lang\_template.txt` per le traduzioni.
 
 Serve Windows 10 1809 o successivo (console virtuale ConPTY).
