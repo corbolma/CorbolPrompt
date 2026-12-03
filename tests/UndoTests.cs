@@ -304,6 +304,20 @@ namespace CorbolPrompt
             c = Run(() => Write("b.txt", "dal comando"));
             Check("modificato, non creato", c.Describe(), "~ b.txt");
 
+            // comando subito dopo un altro: Begin aspetta che il confronto del primo (EndAsync) sia finito
+            Section("comandi di seguito", null, "a.txt", "uno");
+            CommandChanges first = null;
+            var firstDone = new ManualResetEvent(false);
+            guard.Begin();
+            Write("a.txt", "due");
+            guard.EndAsync(x => { first = x; firstDone.Set(); });
+            guard.Begin();
+            Write("b.txt", "bi");
+            c = guard.End(400);
+            Check("primo finito", firstDone.WaitOne(3000), true);
+            Check("primo comando", first == null ? null : first.Describe(), "~ a.txt");
+            Check("secondo comando", c == null ? null : c.Describe(), "+ b.txt");
+
             // cambio di cartella: si sorveglia quella nuova
             Section("cambio di cartella", null, "a.txt", "uno", "altra\\b.txt", "bi");
             guard.Watch(P("altra"));

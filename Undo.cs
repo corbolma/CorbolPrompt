@@ -728,9 +728,28 @@ namespace CorbolPrompt
 
         static readonly Entry Unknown = new Entry { Size = -2, Time = -2, NoCopy = 4 };
 
+        readonly ManualResetEvent endDone = new ManualResetEvent(true);   // nessun EndAsync in corso
+
+        // A fine comando, senza fermare chi chiama: End() su un altro thread, poi done(cambiamenti o null).
+        // Un Begin() che arriva prima aspetta che finisca, così i comandi non si accavallano.
+        public void EndAsync(Action<CommandChanges> done)
+        {
+            if (!running) return;
+            endDone.Reset();
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                CommandChanges c = null;
+                try { c = End(); }
+                catch { }
+                finally { endDone.Set(); }
+                if (done != null) try { done(c); } catch { }
+            });
+        }
+
         // All'Invio: copia in fretta i file appena cambiati (al massimo HoldMs) e congela l'elenco
         public void Begin()
         {
+            endDone.WaitOne(1000);
             bool got = Monitor.TryEnter(workLock, Limits.HoldMs);
             try
             {

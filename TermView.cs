@@ -34,6 +34,8 @@ namespace CorbolPrompt
         public event Action<CmdMark> ExplainRequested;   // clic su un comando fallito o sul pulsante "Spiega l'errore"
         public event Action SearchChanged;               // risultati della ricerca cambiati (numero, posizione)
         public event Action<CmdMark> CommandDone;        // un comando è finito (sul thread dell'interfaccia)
+        public event Action CommandStarting;             // Invio al prompt: sta per partire un comando (prima di mandarlo alla shell)
+        public event Action<CmdMark> ChangesRequested;   // clic sull'etichetta dei file cambiati da un comando
         public string ShellId = "";                      // per scrivere i percorsi trascinati nel formato della shell
         DateTime lastEnter = DateTime.MinValue;
 
@@ -153,7 +155,7 @@ namespace CorbolPrompt
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { blink.Dispose(); DisposeFonts(); tip.Dispose(); }
+            if (disposing) { blink.Dispose(); DisposeFonts(); tip.Dispose(); if (badgeFont != null) badgeFont.Dispose(); }
             base.Dispose(disposing);
         }
 
@@ -627,7 +629,7 @@ namespace CorbolPrompt
         {
             var want = sbHover ? Cursors.Default
                      : hoverLink != null && (ModifierKeys & Keys.Control) != 0 ? Cursors.Hand
-                     : marginHover ? Cursors.Hand : Cursors.IBeam;
+                     : marginHover || badgeHover ? Cursors.Hand : Cursors.IBeam;
             if (Cursor != want) Cursor = want;
         }
 
@@ -781,8 +783,95 @@ namespace CorbolPrompt
                 int cy = Term.ScreenTop + Term.CurY - first;
                 if (Term.CursorVisible && cy >= 0 && cy < Term.Rows) DrawCursor(g, cy);
                 DrawMarks(g, first);
+                DrawChangeBadges(g, first);
             }
             DrawScrollbar(g);
+        }
+
+        // ---------- file cambiati dai comandi ----------
+
+        readonly List<KeyValuePair<Rectangle, CmdMark>> badges = new List<KeyValuePair<Rectangle, CmdMark>>();
+        Font badgeFont;
+        int badgeFontCh;
+        bool badgeHover;
+        static readonly Color BadgeCreated = Color.FromArgb(22, 198, 12), BadgeModified = Color.FromArgb(229, 192, 123),
+            BadgeDeleted = Color.FromArgb(231, 72, 86), BadgeMany = Color.FromArgb(150, 150, 150);
+
+        public static string ChangesLabel(CommandChanges c)
+        {
+            if (c.TooMany) return L.F("± {0} file", "± {0} files", c.Total);
+            int n = c.FileCount;
+            return n == 1 ? L.T("± 1 file", "± 1 file") : L.F("± {0} file", "± {0} files", n);
+        }
+
+        // verde: solo file nuovi; rosso: qualcosa eliminato; giallo: il resto
+        static Color ChangesColor(CommandChanges c)
+        {
+            if (c.TooMany) return BadgeMany;
+            if (c.Files.Any(f => f.Kind == ChangeKind.Deleted && !f.IsDir)) return BadgeDeleted;
+            if (c.Files.All(f => f.Kind == ChangeKind.Created)) return BadgeCreated;
+            return BadgeModified;
+        }
+
+        // Etichetta «± N file» a destra della riga del comando (dentro lock Term.Sync)
+        void DrawChangeBadges(Graphics g, int first)
+        {
+            badges.Clear();
+            if (Term.AltActive || Term.Marks.Count == 0) return;
+            long top = first + Term.Dropped, bottom = top + Term.Rows;
+            if (badgeFont == null || badgeFontCh != ch)
+            {
+                if (badgeFont != null) badgeFont.Dispose();
+                badgeFont = new Font("Segoe UI", Math.Max(7f, ch * 0.62f), GraphicsUnit.Pixel);
+                badgeFontCh = ch;
+            }
+            for (int i = Term.Marks.Count - 1; i >= 0; i--)
+            {
+                var m = Term.Marks[i];
+                if (m.InputLine < top) break;
+                var c = m.Changes;
+                if (c == null || c.Empty || m.InputLine >= bottom) continue;
+                string text = ChangesLabel(c);
+                var size = TextRenderer.MeasureText(g, text, badgeFont, Size.Empty, TextFormatFlags.NoPadding);
+                int w = size.Width + 2 * Math.Max(4, pad), h = ch - 2;
+                var r = new Rectangle(Width - sbW - pad - w - 2, pad + (int)(m.InputLine - top) * ch + 1, w, h);
+                var col = ChangesColor(c);
+                using (var b = new SolidBrush(Color.FromArgb(38, 38, 38))) g.FillRectangle(b, r);
+                using (var p = new Pen(Color.FromArgb(160, col))) g.DrawRectangle(p, r.X, r.Y, r.Width - 1, r.Height - 1);
+                TextRenderer.DrawText(g, text, badgeFont, r, col, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                badges.Add(new KeyValuePair<Rectangle, CmdMark>(r, m));
+            }
+        }
+
+        CmdMark BadgeAt(Point p)
+        {
+            foreach (var kv in badges) if (kv.Key.Contains(p)) return kv.Value;
+            return null;
+        }
+
+        // Riepilogo per il suggerimento: le prime righe dei cambiamenti
+        public static string ChangesTip(CommandChanges c)
+        {
+            var sb = new StringBuilder();
+            if (c.TooMany)
+                sb.Append(L.F("Il comando ha cambiato troppi file ({0}): non si può annullare.", "The command changed too many files ({0}): it cannot be undone.", c.Total));
+            else
+            {
+                int shown = 0;
+                foreach (var f in c.Files)
+                {
+                    if (shown == 12) { sb.Append("\n").Append(L.F("…e altri {0}", "…and {0} more", c.Files.Count - shown)); break; }
+                    if (shown > 0) sb.Append("\n");
+                    string k = f.Kind == ChangeKind.Created ? "+" : f.Kind == ChangeKind.Modified ? "~" : f.Kind == ChangeKind.Deleted ? "−" : "→";
+                    sb.Append(k).Append(" ").Append(f.OldPath != null ? FileChange.Rel(c.Root, f.OldPath) + " → " : "")
+                      .Append(FileChange.Rel(c.Root, f.Path)).Append(f.IsDir && !f.Excluded ? "\\" : "");
+                    if (!f.Undoable) sb.Append("  (").Append(f.Why).Append(")");
+                    shown++;
+                }
+                if (c.Partial) sb.Append("\n").Append(L.T("La copia della cartella non era completa: qualche cambiamento potrebbe mancare.", "The folder copy was not complete: some changes may be missing."));
+            }
+            sb.Append("\n\n").Append(L.T("Clic per i dettagli e per annullare", "Click for details and to undo"));
+            return sb.ToString();
         }
 
         void DrawLine(Graphics g, Line ln, int y, long absLine)
@@ -983,6 +1072,9 @@ namespace CorbolPrompt
                 var k = LinkAt(e.Location);
                 if (k != null) { OpenLink(k); return; }
             }
+            // clic sull'etichetta dei file cambiati
+            var bm = BadgeAt(e.Location);
+            if (bm != null) { if (ChangesRequested != null) ChangesRequested(bm); return; }
             // clic sul margine sinistro accanto a un comando fallito: l'assistente lo spiega
             if (e.X < pad)
             {
@@ -1019,7 +1111,14 @@ namespace CorbolPrompt
             if (hov != sbHover) { sbHover = hov; UpdateBar(); }
             if (e.Button == MouseButtons.None)
             {
+                var bm = BadgeAt(e.Location);
                 bool mh = e.X < pad && FailedAt(e.Location) != null;
+                if (bm != null)
+                {
+                    if (!badgeHover) { badgeHover = true; marginHover = false; tip.SetToolTip(this, ChangesTip(bm.Changes)); UpdateCursor(); }
+                    return;
+                }
+                if (badgeHover) { badgeHover = false; if (!mh && hoverLink == null) tip.SetToolTip(this, null); }
                 if (mh != marginHover)
                 {
                     marginHover = mh;
@@ -1057,6 +1156,7 @@ namespace CorbolPrompt
             base.OnMouseLeave(e);
             if (sbHover && !sbDrag) { sbHover = false; UpdateBar(); }
             marginHover = false;
+            if (badgeHover) { badgeHover = false; tip.SetToolTip(this, null); }
             hoverL = -1;
             SetHover(null);
         }
@@ -1170,8 +1270,23 @@ namespace CorbolPrompt
             ScrollToBottom();
             ClearSelection();
             blinkOn = true;
-            if (s.IndexOf('\r') >= 0) { HideFail(); lastEnter = DateTime.Now; jumpMark = null; }   // un comando nuovo: il pulsante dell'errore di prima non serve più
+            if (s.IndexOf('\r') >= 0)
+            {
+                HideFail(); lastEnter = DateTime.Now; jumpMark = null;   // un comando nuovo: il pulsante dell'errore di prima non serve più
+                if (CommandStarting != null && AtPrompt()) CommandStarting();
+            }
             Session.Send(s);
+        }
+
+        // La shell aspetta un comando: c'è un prompt (segni OSC 133) e nessun comando in corso
+        bool AtPrompt()
+        {
+            lock (Term.Sync)
+            {
+                if (Term.AltActive || Term.Marks.Count == 0) return false;
+                var m = Term.Marks[Term.Marks.Count - 1];
+                return !m.Done && m.InputLine >= 0;
+            }
         }
 
         public void Paste(string text)

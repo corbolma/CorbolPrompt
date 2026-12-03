@@ -160,6 +160,7 @@ namespace CorbolPrompt
         public string InputText = "";
         public string CustomName = "";   // nome dato dall'utente; vuoto = nome automatico (shell e cartella)
         public int Notice;               // comando lungo finito senza che la scheda fosse attiva: 1 riuscito, 2 fallito
+        public FolderGuard Guard;        // copia di riserva della cartella corrente, per l'Annulla dei comandi (null = spento)
 
         public bool Busy { get { return AiCancel != null; } }
 
@@ -700,11 +701,56 @@ namespace CorbolPrompt
             };
             term.Reply += s => { var ses = tab.Session; if (ses != null) ses.Send(s); };
             term.CwdChanged += delegate { };
+            AttachGuard(tab);
             Tabs.Insert(cur != null ? Tabs.IndexOf(cur) + 1 : Tabs.Count, tab);
             if (tiled) PlaceViews();   // prima della sessione: la shell parte già con la misura del riquadro
             Activate(tab);
             StartSession(tab, cwd);
             return tab;
+        }
+
+        // ---------- Annulla dei comandi ----------
+
+        UndoStore undoStore;
+        bool undoStoreFailed;
+
+        UndoStore Store
+        {
+            get
+            {
+                if (undoStore == null && !undoStoreFailed)
+                    try { undoStore = new UndoStore(UndoStore.DefaultDir); }
+                    catch { undoStoreFailed = true; }
+                return undoStore;
+            }
+        }
+
+        // Le shell in cui il terminale sa dove inizia e finisce un comando, con le cartelle di Windows
+        static bool SupportsUndo(ShellInfo s)
+        {
+            return s.IsLisp || s.Id == "pwsh" || s.Id == "powershell" || s.Id == "cmd";
+        }
+
+        // Ogni scheda sorveglia la sua cartella corrente: all'Invio Begin, a fine comando i cambiamenti
+        // finiscono in CmdMark.Changes e il terminale mostra «± N file»
+        void AttachGuard(TermTab tab)
+        {
+            if (!Settings.Get("undo.enabled", true) || !SupportsUndo(tab.Shell) || Store == null) return;
+            var guard = tab.Guard = new FolderGuard(Store, null);
+            var term = tab.Term;
+            term.CwdChanged += delegate { if (tab.Guard == guard) guard.Watch(term.Cwd); };   // dentro lock Term.Sync
+            tab.View.CommandStarting += delegate { if (tab.Guard == guard) guard.Begin(); };
+            term.CommandFinished += m =>
+            {
+                if (tab.Guard != guard || !guard.Running) return;
+                guard.EndAsync(c =>
+                {
+                    if (c == null || c.Empty) return;
+                    m.Changes = c;
+                    try { BeginInvoke((Action)(() => tab.View.Invalidate())); } catch { }
+                });
+            };
+            if (term.Cwd != null) guard.Watch(term.Cwd);
         }
 
         void StartSession(TermTab tab, string cwd)
@@ -795,6 +841,7 @@ namespace CorbolPrompt
             if (!Tabs.Contains(tab)) return;
             if (tab.AiCancel != null) tab.AiCancel.Cancel();
             try { tab.Session.Close(); } catch { }
+            if (tab.Guard != null) { tab.Guard.Dispose(); tab.Guard = null; }
             int i = Tabs.IndexOf(tab);
             Tabs.Remove(tab);
             if (tab.View.Parent != null) tab.View.Parent.Controls.Remove(tab.View);
