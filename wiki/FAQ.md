@@ -34,6 +34,12 @@ If the command ran in PowerShell, Command Prompt or Lisp and the files were in i
 ### No «± N files» appears after a command
 It appears only if the command changed files in the **current folder**, and only in PowerShell, Command Prompt and Lisp (not in WSL and Git Bash). It does not appear in a drive root (`C:\`), in the Windows folder, or if the feature is off (**⋯ → Show files changed by commands**).
 
+### How do I get a command's output into Excel?
+Move the mouse over the command and click **⊞ table** (or **Ctrl+Shift+D** for the last one), then **Copy** and paste into Excel, or **Save as CSV...**. You can sort, filter and hide columns first: what you see is what gets copied. See the [[User guide|User-guide#output-as-a-table]].
+
+### Some cells in the table end with «…»
+PowerShell already cut them on screen because the window was narrow: the table reads only what is written there and does not run the command again. Run it again with `| Format-Table -AutoSize`, `| Format-List` or `| ConvertTo-Json` and open the table of that one.
+
 ### The tabs didn't come back
 The tabs of the main window closed last come back. Windows opened with **Open in CorbolPrompt** on a folder don't change the tabs to reopen. Commands that were running are not started again.
 

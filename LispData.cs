@@ -112,6 +112,33 @@ namespace CorbolPrompt
             // senza Select-Object prende le colonne che PowerShell mostrerebbe; :all t tutte le proprietà (può essere lento)
             Def("ps", 1, -1, a => RunPsData(Str(a[0]), Num.ToInt(KeyArg(a, 1, ":depth", 2L)), Truthy(KeyArg(a, 1, ":all", null))));
 
+            // ---- testo a colonne come dati (TableParse, lo stesso riconoscimento della finestra Tabella) ----
+            // (parse-table testo): una plist per riga; numeri, dimensioni (in byte) e percentuali diventano numeri
+            Def("parse-table", 1, 1, a => TableToLisp(TableParse.Parse(Str(a[0]))));
+            // (out), (out 2), (out :tab "pwsh"), (out :text t): l'output dell'ultimo (o del penultimo...) comando
+            // delle schede della shell, come dati o com'è; lo legge dallo schermo, non rilancia il comando
+            Def("out", 0, -1, a =>
+            {
+                int n = 1, from = 0;
+                if (a.Length > 0 && Num.Is(a[0])) { n = Num.ToInt(a[0]); from = 1; }
+                if (n < 1) throw new LispError("out: il numero va da 1 (l'ultimo comando) in su");
+                var tab = KeyArg(a, from, ":tab", null);
+                bool text = Truthy(KeyArg(a, from, ":text", null));
+                if (OutHook == null) throw new LispError("out: funziona solo nelle schede di CorbolPrompt");
+                string s = OutHook(n, tab == null ? null : Printer.Print(tab, false));
+                if (s == null)
+                    throw new LispError(tab == null ? "out: non c'è un " + (n == 1 ? "comando" : n + "° comando") + " con dell'output nelle schede della shell"
+                                                    : "out: nessuna scheda della shell \"" + Printer.Print(tab, false) + "\" con un " + (n == 1 ? "comando" : n + "° comando") + " che ha scritto qualcosa");
+                return text ? (object)s : TableToLisp(TableParse.Parse(s));
+            });
+            // (sent-table): la tabella mandata dal pulsante «Usa nel Lisp» della finestra Tabella (righe e colonne mostrate)
+            Def("sent-table", 0, 0, a =>
+            {
+                var t = SentTableHook != null ? SentTableHook() : null;
+                if (t == null) throw new LispError("sent-table: nessuna tabella; apri l'output di un comando come tabella (⊞) e premi «Usa nel Lisp»");
+                return TableToLisp(t);
+            });
+
             // ---- righe di dati (il dato va per ultimo, così funziona con ->>) ----
             Def("take", 2, 2, a => { int n = Num.ToInt(a[0]); return SameSeq(a[1], Seq(a[1]).Take(Math.Max(0, n)).ToList()); });
             Def("drop", 2, 2, a => { int n = Num.ToInt(a[0]); return SameSeq(a[1], Seq(a[1]).Skip(Math.Max(0, n)).ToList()); });
@@ -450,6 +477,47 @@ $r = @($r | ForEach-Object { if ($null -eq $_) { return }; if (__cpRaw $_) { $c 
         }
 
         // "WorkingSet64" -> working-set64, "PSComputerName" -> ps-computer-name, "user_name" -> user-name
+        // Li imposta l'app: l'output dell'n-esimo comando dall'ultimo delle schede della shell (o di quella
+        // con quel nome), null se non c'è; la tabella mandata con «Usa nel Lisp», null se nessuna
+        public Func<int, string, string> OutHook;
+        public Func<TableData> SentTableHook;
+
+        // Una tabella riconosciuta come dati: una plist per riga, con le chiavi come in ps ("Nome immagine" →
+        // :nome-immagine); numeri, dimensioni (in byte) e percentuali → numeri, date e testo → stringhe,
+        // celle vuote → nil. Il testo senza colonne diventa una lista di righe (stringhe).
+        public object TableToLisp(TableData t)
+        {
+            if (t.Format == "lines") return ToList(t.Rows.Select(r => (object)r[0]).ToList(), null);
+            var keys = new List<Sym>();
+            var used = new HashSet<string>();
+            foreach (var c in t.Columns)
+            {
+                string k = KebabCase(c), u = k;
+                for (int i = 2; !used.Add(u); i++) u = k + "-" + i;
+                keys.Add(Intern(":" + u));
+            }
+            var rows = new List<object>();
+            for (int r = 0; r < t.Rows.Count; r++)
+            {
+                var items = new List<object>();
+                for (int c = 0; c < keys.Count; c++)
+                {
+                    items.Add(keys[c]);
+                    string s = t.Rows[r][c];
+                    object v = t.Value(r, c);
+                    if (v is double)
+                    {
+                        double d = (double)v;
+                        v = d == Math.Floor(d) && Math.Abs(d) < 9e15 ? (object)(long)d : d;
+                    }
+                    else if (v is DateTime || v == null) v = string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+                    items.Add(v);
+                }
+                rows.Add(ToList(items, null));
+            }
+            return ToList(rows, null);
+        }
+
         public static string KebabCase(string name)
         {
             var sb = new StringBuilder();

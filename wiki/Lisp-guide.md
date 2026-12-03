@@ -258,6 +258,24 @@ In all these functions the data comes last, so they chain with `->>`:
 ```
 Note: since keys become lowercase, `json-encode` does not bring back the original capitals (`:process-name` → `"process-name"`).
 
+**The output of commands in other tabs.** The same recognition as the [[table|User-guide#output-as-a-table]] (⊞) turns text in columns into a list of plists, without running the command again: numbers, sizes (in bytes) and percentages become numbers, dates stay text, empty cells are nil. Text without columns becomes a list of lines.
+
+| | |
+|---|---|
+| `(out)`, `(out 2)` | the output of the last command (the one before...) that wrote something in the shell tabs, as data; it reads it from the screen |
+| `(out :tab "pwsh")` | only from the tabs with that name (or shell) |
+| `(out :text t)` | the text as it is, not converted |
+| `(parse-table text)` | text in columns (PowerShell table, `dir`, `tasklist`, JSON, CSV, «Name : value»...) as data |
+| `(sent-table)` | the table sent with the **λ Use in Lisp** button of the table window, as it was shown (filter, order, columns) |
+
+```lisp
+;; in the cmd tab: tasklist
+λ> (->> (out) (sort-by :mem-usage :desc t) (take 3) (table :image-name :mem-usage))
+λ> (sum-by :length (out :tab "pwsh"))        ; the bytes of the last Get-ChildItem
+λ> (count-by :status (parse-table (clipboard)))
+```
+The **λ Use in Lisp** button opens the Lisp tab (or creates it) and types `(defparameter *table* (sent-table)) *table*`: the data is in `*table*`.
+
 ## AI in the language
 To get started, with simple examples: [[AI assistant|AI-assistant#ai-commands-in-lisp]].
 

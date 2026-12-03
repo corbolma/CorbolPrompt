@@ -146,6 +146,12 @@ namespace CorbolPrompt
                 f.FilterBox.Text = ""; f.Refill();
                 f.Grid.Columns[1].Visible = false; f.Refill();
                 Check("copia senza colonna nascosta", f.ToTsv().Split('\r')[0], "Nome\tEta\tSaldo");
+                f.Grid.Columns[0].HeaderText = "Persona";
+                f.FilterBox.Text = "a"; f.SortBy(2, true);
+                var shown = f.ShownData();
+                Check("Usa nel Lisp: quello che si vede", shown.Describe(), "table: Persona | Eta | Saldo  [text,number,number]\nAnna Bianchi | 41 | -87,25\nMario Rossi | 34 | 1234,50\nLuca Verdi | 29 | 15000");
+                f.Grid.Columns[0].HeaderText = "Nome";
+                f.FilterBox.Text = ""; f.SortBy(-1, false);
                 f.Grid.Columns[1].Visible = true;
                 f.Grid.Columns[3].DisplayIndex = 0; f.Refill();
                 Check("copia con colonne spostate", f.ToTsv().Split('\r')[0], "Saldo\tNome\tCitta\tEta");

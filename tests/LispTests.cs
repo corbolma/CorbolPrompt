@@ -71,6 +71,7 @@ namespace CorbolPrompt
             Loop();
             Data();
             PowerShellData();
+            Tables();
             Ai();
             Windows();
             GuideExamples();
@@ -434,6 +435,39 @@ namespace CorbolPrompt
             }) { IsBackground = true };
             th.Start();
             return ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        }
+
+        // parse-table, out e sent-table: il testo dei comandi come dati (TableParse)
+        static void Tables()
+        {
+            Section("Tabelle");
+            var prev = System.Threading.Thread.CurrentThread.CurrentCulture;
+            System.Threading.Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("it-IT");
+            it.Intern("*t*").Value = "Nome         Citta  Eta   Saldo\n----         -----  ---   -----\nMario Rossi  Roma    34 1234,50\nAnna Bianchi Milano  41  -87,25\n";
+            Check("(parse-table *t*)", "((:nome \"Mario Rossi\" :citta \"Roma\" :eta 34 :saldo 1234.5) (:nome \"Anna Bianchi\" :citta \"Milano\" :eta 41 :saldo -87.25))");
+            Check("(sum-by :eta (parse-table *t*))", "75");
+            // dimensioni in byte, celle vuote nil, nomi uguali distinti, date come testo
+            it.Intern("*tl*").Value = "Nome immagine   PID Utilizzo mem\n============= ===== ============\ncmd.exe        3088      6.384 K\npwsh.exe       4410\n";
+            Check("(parse-table *tl*)", "((:nome-immagine \"cmd.exe\" :pid 3088 :utilizzo-mem 6537216) (:nome-immagine \"pwsh.exe\" :pid 4410 :utilizzo-mem nil))");
+            Check("(parse-table \"[{\\\"a\\\":1,\\\"A\\\":2,\\\"d\\\":\\\"18/11/2026 17:05\\\"}]\")", "((:a 1 :a-2 2 :d \"18/11/2026 17:05\"))");
+            Check("(parse-table \"solo testo\nsenza colonne\")", "(\"solo testo\" \"senza colonne\")");
+            // out: senza l'app un errore chiaro; con l'app passa da OutHook
+            Check("(out)", "ERRORE: out: funziona solo nelle schede di CorbolPrompt");
+            string asked = null;
+            it.OutHook = (n, tab) => { asked = n + "|" + tab; return n == 1 ? (string)it.Intern("*t*").Value : null; };
+            Check("(length (out))", "2");
+            CheckValue("OutHook", asked, "1|");
+            Check("(:nome (car (out :tab \"pwsh\")))", "\"Mario Rossi\"");
+            CheckValue("OutHook con la scheda", asked, "1|pwsh");
+            Check("(subseq (out :text t) 0 4)", "\"Nome\"");
+            Check("(out 3)", "ERRORE: out: non c'è un 3° comando con dell'output nelle schede della shell");
+            Check("(out 0)", "ERRORE: out: il numero va da 1 (l'ultimo comando) in su");
+            it.OutHook = null;
+            Check("(sent-table)", "ERRORE: sent-table: nessuna tabella; apri l'output di un comando come tabella (⊞) e premi «Usa nel Lisp»");
+            it.SentTableHook = () => TableParse.Parse((string)it.Intern("*t*").Value);
+            Check("(mapcar :citta (sent-table))", "(\"Roma\" \"Milano\")");
+            it.SentTableHook = null;
+            System.Threading.Thread.CurrentThread.CurrentCulture = prev;
         }
 
         static void Windows()

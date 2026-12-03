@@ -34,6 +34,12 @@ Se il comando è partito in PowerShell, nel Prompt dei comandi o nel Lisp e i fi
 ### Dopo un comando non compare «± N file»
 Compare solo se il comando ha cambiato dei file nella **cartella corrente** e solo in PowerShell, nel Prompt dei comandi e nel Lisp (non in WSL e Git Bash). Non compare nella radice di un disco (`C:\`), nella cartella di Windows e se la funzione è spenta (**⋯ → Mostra i file cambiati dai comandi**).
 
+### Come porto l'output di un comando in Excel?
+Passa il mouse sul comando e clicca **⊞ tabella** (o **Ctrl+Maiusc+D** per l'ultimo), poi **Copia** e incolla in Excel, oppure **Salva come CSV...**. Prima puoi ordinare, filtrare e nascondere colonne: si copia quello che vedi. Vedi [[Guida utente|Guida-utente#loutput-come-tabella]].
+
+### Nella tabella alcune celle finiscono con «…»
+Le ha già tagliate PowerShell sullo schermo, perché la finestra era stretta: la tabella legge solo quello che c'è scritto e non rilancia il comando. Rilancialo con `| Format-Table -AutoSize`, `| Format-List` o `| ConvertTo-Json` e apri la tabella di quello.
+
 ### Le schede non si sono riaperte
 Si riaprono le schede della finestra principale chiusa per ultima. Le finestre aperte con **Apri in CorbolPrompt** su una cartella non cambiano le schede da riaprire. I comandi che erano in corso non vengono rilanciati.
 

@@ -97,6 +97,26 @@ Good to know:
 
 Turn it off from **⋯ → Show files changed by commands (Undo)**. The limits can be changed in `settings.txt`: `undo.max.files`, `undo.max.folder.mb`, `undo.max.file.mb`, `undo.store.mb`, `undo.days`.
 
+### Output as a table
+Any output in columns becomes a **table** you can sort, filter, copy to Excel and chart, without running the command again. When the mouse is over a command whose output looks like a table, **⊞ table** appears on the right: click it to open the table. The same from right-clicking the command → **⊞ Open the output as a table** (always there, even when the ⊞ does not appear) or with **Ctrl+Shift+D** for the tab's last command.
+
+What it recognizes: PowerShell tables (`Get-ChildItem`, also `-Recurse`: the folders become a column; `Get-Process`, `Get-Service`, `Format-Table`), `Format-List` lists and lists like `ipconfig` («Name . . . : value»), JSON (`ConvertTo-Json`), CSV and TSV, cmd's `dir` (also `dir /s`), `tasklist`, `netstat`, `docker ps` and aligned columns in general. If it finds no columns, it shows one line of text per row. It also recognizes each column's **type**: numbers (with a comma or a dot as decimal separator), sizes (`6,384 K`, `1.5 GB`), percentages, dates.
+
+The window (it opens separately: the terminal stays free, and you can open more than one):
+- **click a header** to sort by type: numbers as numbers, sizes in bytes, dates as dates; empty cells stay at the bottom. Right-click a header: *Sort ascending / descending*, *Output order*, *Rename the column...*, *Hide the column*, *Show all columns*. Drag columns to move them;
+- **Filter**: the rows that contain all the words typed, in any column (`rome 34`). **Ctrl+F** goes there, **Esc** clears it;
+- **Columns ▾**: which ones to show;
+- **Rows ↔ columns**: swaps rows and columns, handy for lists with many fields and few rows (`ipconfig`); a single object starts swapped;
+- **Copy**: the rows and columns shown, to paste into Excel with Ctrl+V. **Save as CSV...**: with the separator Excel expects for your Windows settings and the right accented letters;
+- **▮ Chart**: a bar chart of the rows shown (it follows the filter): sum, average or maximum of a column of numbers, or the number of rows, for each value of another column. It starts with a sensible choice (size by file name, memory for processes, rows by status for services); hover over a bar for the details, right-click → *Copy the picture*;
+- **λ Use in Lisp**: the table as you see it (filter, order, columns, names) goes to a Lisp tab, in the variable `*table*`; see the [[Lisp guide|Lisp-guide#data-from-the-shell]];
+- **✦ Ask the assistant...**: type a question; the question and the table as you see it go to the assistant **only when you click** (at most 15,000 characters: for a huge table the first rows, and it is told so). If you turned off sending terminal lines to the assistant, it asks first; the setting stays as it is.
+
+Good to know:
+- it reads **only what the command wrote on screen**: cells PowerShell already cut with `…` stay cut (to see them whole: `| Format-Table -AutoSize`, `| Format-List` or `| ConvertTo-Json`), and output longer than the screen history (10,000 lines) is already partly lost;
+- it never runs the command again;
+- an unusual format may be recognized badly: *Rows ↔ columns*, *Rename the column* or the assistant help.
+
 ### Notification when a command finishes
 When a command that takes at least **10 seconds** finishes in a tab you are not looking at, a **dot** appears on the tab name: green if it succeeded, red if it failed; it goes away when you open the tab. If CorbolPrompt is in the background or minimized, its taskbar icon flashes and a **Windows notification** shows the command and how long it took: click it to go back to the tab. Turn it off with **⋯ → Notify when a long command finishes**. Works in PowerShell, Command Prompt and Lisp.
 
@@ -104,7 +124,7 @@ When a command that takes at least **10 seconds** finishes in a tab you are not 
 Dragging files or folders from File Explorer onto the terminal types their **path**, quoted when needed and in the shell's format (`/mnt/c/...` in WSL, `/c/...` in Git Bash, a string in Lisp). The command does not run: complete it and press Enter.
 
 ## The terminal's right-click menu
-*Open*, *Copy link*, *Show in File Explorer* (on a link), *Explain this command's error* (on a failed command), *What this command changed...* (on a command that changed files), *Copy*, *Paste*, *Select all*, *Add to favorites...* (with text selected), *Find in text...*, *Print...*, *Explain the selection / the screen with the assistant*, *Ask the assistant...*, *Clear the screen history*.
+*Open*, *Copy link*, *Show in File Explorer* (on a link), *Explain this command's error* (on a failed command), *Copy the command*, *Copy the command's output*, *⊞ Open the output as a table* (on a command), *What this command changed...* (on a command that changed files), *Copy*, *Paste*, *Select all*, *Add to favorites...* (with text selected), *Find in text...*, *Print...*, *Explain the selection / the screen with the assistant*, *Ask the assistant...*, *Clear the screen history*.
 
 ## The assistant
 *What you can ask, with examples, and the AI commands in Lisp: see [[AI assistant|AI-assistant]].*
@@ -182,6 +202,7 @@ The menu stays open while you move the mouse: it closes when you choose an item,
 | F3 / Shift+F3 | previous / next result |
 | Ctrl+Shift+↑ / ↓ | previous / next command |
 | Ctrl+Shift+Z | files changed by the last command, with Undo |
+| Ctrl+Shift+D | the last command's output as a table |
 | Ctrl+click | open the address or path under the mouse |
 | Ctrl+F1 | this guide |
 | Shift+PgUp / PgDn | scroll the screen history |

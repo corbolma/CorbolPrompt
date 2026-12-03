@@ -32,7 +32,7 @@ namespace CorbolPrompt
             "mkdir", "setenv", "load", "eval", "exit", "quit", "intern", "read-from-string", "symbol-function", "fdefinition",
             "ask", "ask-data", "ai-defun", "why",
             "clipboard", "set-clipboard", "notify", "http-get", "http-post", "http-json", "watch", "watch-fn",
-            "choose-file", "choose-folder"
+            "choose-file", "choose-folder", "out", "sent-table"
         };
 
         const int AiDefunAttempts = 3;

@@ -8,7 +8,7 @@ build.bat
 ```
 creates `CorbolPrompt.exe` in the project folder. If the `corbolprompt.ico` icon is missing, `make-icon.ps1` generates it.
 
-Tests: `test-lisp.bat` (Lisp, `tests\LispTests.cs`) and `test-undo.bat` (command Undo, `tests\UndoTests.cs`). They are not part of the exe; run them after changing the parts they test and before every release.
+Tests: `test-lisp.bat` (Lisp, `tests\LispTests.cs`) and `test-undo.bat` (command Undo, `tests\UndoTests.cs`) and `test-table.bat` (output as a table, `tests\TableTests.cs` with the sample outputs in `tests\tables\`; `test-table.bat mostra` prints what is recognized in each case). They are not part of the exe; run them after changing the parts they test and before every release.
 
 ## The files
 | File | Content |
@@ -25,6 +25,7 @@ Tests: `test-lisp.bat` (Lisp, `tests\LispTests.cs`) and `test-undo.bat` (command
 | `Ai.cs`, `AiLocal.cs` | assistant services (Claude Code, API, OpenAI-compatible, local) and settings |
 | `Favorites.cs` | favorites and the window to manage them |
 | `Undo.cs`, `UndoForm.cs` | command Undo: backup copy of the folder, comparison when the command ends, undo; changes and differences windows |
+| `TableParse.cs`, `TableForm.cs`, `TableChart.cs` | output as a table: recognizing columns and types; table window; bar chart |
 | `Welcome.cs` | first-run tour and links to the guide |
 | `Updater.cs`, `Setup.cs` | updates from GitHub and installer |
 | `Lang.cs`, `lang\` | interface languages |

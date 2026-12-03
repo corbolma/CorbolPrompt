@@ -27,7 +27,7 @@ namespace CorbolPrompt
         readonly Label lInfo = new Label { AutoSize = false, AutoEllipsis = true, ForeColor = Color.DimGray };
         readonly Label lStatus = new Label { AutoSize = false, AutoEllipsis = true };
         readonly Button bCols = new Button(), bFlip = new Button(), bCopy = new Button(), bSave = new Button(), bClose = new Button(),
-            bChart = new Button(), bAsk = new Button();
+            bChart = new Button(), bAsk = new Button(), bLisp = new Button();
         readonly SplitContainer split = new SplitContainer();   // a sinistra la tabella, a destra il grafico (chiuso all'inizio)
         readonly TableChart chart = new TableChart();
         readonly ComboBox cbValue = new ComboBox(), cbOp = new ComboBox(), cbBy = new ComboBox();
@@ -36,6 +36,8 @@ namespace CorbolPrompt
         // "✦ Chiedi all'assistente": domanda e dati della tabella; lo collega la finestra del terminale
         // (senza, il pulsante non c'è). Restituisce false se la domanda non è partita.
         public Func<string, string, bool> AskAssistant;
+        // «λ Usa nel Lisp»: la tabella com'è mostrata va al Lisp, che la legge con (sent-table); lo collega l'app
+        public Action<TableData> UseInLisp;
         readonly ContextMenuStrip headerMenu = new ContextMenuStrip();
         readonly Timer filterTimer = new Timer { Interval = 150 };
         List<int> view = new List<int>();   // righe di data mostrate, nell'ordine mostrato
@@ -121,7 +123,8 @@ namespace CorbolPrompt
             bChart.Text = "▮ " + L.T("Grafico", "Chart");
             bAsk.Text = "✦ " + L.T("Chiedi all'assistente...", "Ask the assistant...");
             int y = 514, x = 14;
-            foreach (var b in new[] { bCopy, bSave, bChart, bAsk })
+            bLisp.Text = "λ " + L.T("Usa nel Lisp", "Use in Lisp");
+            foreach (var b in new[] { bCopy, bSave, bChart, bLisp, bAsk })
             {
                 b.AutoSize = true; b.MinimumSize = new Size(96, 32); b.Location = new Point(x, y);
                 b.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
@@ -137,6 +140,8 @@ namespace CorbolPrompt
             tips.SetToolTip(bAsk, L.T("Manda all'assistente questa tabella (le righe e le colonne mostrate) con una domanda: solo quando premi qui", "Send this table (the rows and columns shown) to the assistant with a question: only when you click here"));
             bChart.Click += delegate { ShowChart(split.Panel2Collapsed); };
             bAsk.Click += delegate { Ask(); };
+            tips.SetToolTip(bLisp, L.T("Le righe e le colonne mostrate vanno in una scheda Lisp, come lista di plist: (sent-table)", "The rows and columns shown go to a Lisp tab, as a list of plists: (sent-table)"));
+            bLisp.Click += delegate { if (UseInLisp != null) UseInLisp(ShownData()); };
             bCopy.Click += delegate { CopyAll(); };
             bSave.Click += delegate { SaveCsv(); };
             bClose.Click += delegate { Close(); };
@@ -317,6 +322,18 @@ namespace CorbolPrompt
             return sb.ToString();
         }
 
+        // La tabella com'è mostrata: righe filtrate e ordinate, colonne visibili nel loro ordine, nomi rinominati
+        public TableData ShownData()
+        {
+            var cols = ShownColumns();
+            var t = new TableData { Format = data.Format, InvariantNumbers = data.InvariantNumbers };
+            t.Columns.AddRange(cols.Select(c => c.HeaderText));
+            foreach (int r in view) t.Rows.Add(cols.Select(c => data.Rows[r][(int)c.Tag]).ToArray());
+            t.Kinds = cols.Select(c => data.Kinds[(int)c.Tag]).ToArray();
+            t.Decimal = cols.Select(c => data.Decimal[(int)c.Tag]).ToArray();
+            return t;
+        }
+
         // Una finestrella con una riga di testo: il testo scritto, o null se si annulla
         string InputBox(string title, string label, string text)
         {
@@ -375,6 +392,10 @@ namespace CorbolPrompt
         {
             base.OnLoad(e);
             bAsk.Visible = AskAssistant != null;
+            bLisp.Visible = UseInLisp != null;
+            // senza il pulsante nascosto, quelli dopo si spostano a sinistra
+            int x = bCopy.Left;
+            foreach (var b in new[] { bCopy, bSave, bChart, bLisp, bAsk }) if (b.Visible) { b.Left = x; x += b.Width + 8; }
             // Show(owner) non centra la finestra: la mettiamo al centro di quella del terminale
             if (Owner != null && StartPosition == FormStartPosition.CenterParent)
             {

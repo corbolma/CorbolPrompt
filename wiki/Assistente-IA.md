@@ -171,6 +171,7 @@ Tutti i dettagli sono nella [[Guida al Lisp|Lisp#lia-nel-linguaggio]].
 | le ultime 40 righe di un'altra scheda | come sopra, e solo se la nomini nella domanda o parli delle "schede" |
 | il comando e il codice di uscita | con **Spiega l'errore** |
 | l'output di quel comando | con **Spiega l'errore**, se l'opzione è accesa (fino alla 0.4.0 anche da spenta) |
+| la domanda, il comando e la tabella come la vedi (righe e colonne mostrate, al massimo 15.000 caratteri) | con **✦ Chiedi all'assistente...** nella [[finestra della tabella|Guida-utente#loutput-come-tabella]]; se l'opzione qui sopra è spenta, prima chiede conferma |
 | solo la domanda e il dato che le passi | con `ask` e `ask-data` |
 | il nome, gli argomenti, la descrizione e gli esempi; se un tentativo non va, l'errore | con `ai-defun` |
 | il codice e l'errore | con `(why)` |

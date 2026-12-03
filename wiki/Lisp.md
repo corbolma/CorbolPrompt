@@ -258,6 +258,24 @@ In tutte queste funzioni il dato va per ultimo, così si concatenano con `->>`:
 ```
 Nota: dato che le chiavi diventano minuscole, `json-encode` non ricrea le maiuscole originali (`:process-name` → `"process-name"`).
 
+**L'output dei comandi delle altre schede.** Lo stesso riconoscimento della [[tabella|Guida-utente#loutput-come-tabella]] (⊞) trasforma il testo a colonne in una lista di plist, senza rilanciare il comando: numeri, dimensioni (in byte) e percentuali diventano numeri, le date restano testo, le celle vuote nil. Il testo senza colonne diventa una lista di righe.
+
+| | |
+|---|---|
+| `(out)`, `(out 2)` | l'output dell'ultimo comando (del penultimo...) che ha scritto qualcosa nelle schede della shell, come dati; lo legge dallo schermo |
+| `(out :tab "pwsh")` | solo dalle schede con quel nome (o shell) |
+| `(out :text t)` | il testo com'è, senza trasformarlo |
+| `(parse-table testo)` | un testo a colonne (tabella di PowerShell, `dir`, `tasklist`, JSON, CSV, «Nome : valore»...) come dati |
+| `(sent-table)` | la tabella mandata dal pulsante **λ Usa nel Lisp** della finestra della tabella, come la si vedeva (filtro, ordine, colonne) |
+
+```lisp
+;; nella scheda cmd: tasklist
+λ> (->> (out) (sort-by :utilizzo-mem :desc t) (take 3) (table :nome-immagine :utilizzo-mem))
+λ> (sum-by :length (out :tab "pwsh"))        ; i byte dell'ultimo Get-ChildItem
+λ> (count-by :status (parse-table (clipboard)))
+```
+Il pulsante **λ Usa nel Lisp** apre la scheda Lisp (o la crea) e scrive `(defparameter *tabella* (sent-table)) *tabella*`: i dati sono in `*tabella*`.
+
 ## L'IA nel linguaggio
 Per cominciare, con esempi semplici: [[Assistente IA|Assistente-IA#i-comandi-dellia-nel-lisp]].
 

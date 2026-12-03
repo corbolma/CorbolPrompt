@@ -830,7 +830,47 @@ namespace CorbolPrompt
             finally { Cursor = Cursors.Default; }
             var f = new TableForm(data, cmd);
             f.AskAssistant = (q, details) => AskAboutTable(tab, q, details);
+            f.UseInLisp = t => SendTableToLisp(tab, t);
             f.Show(this);
+        }
+
+        volatile TableData sentTable;   // l'ultima tabella mandata con «Usa nel Lisp»: la legge (sent-table)
+
+        // «λ Usa nel Lisp»: la tabella va in una scheda Lisp (quella aperta o una nuova), in *tabella*
+        void SendTableToLisp(TermTab from, TableData t)
+        {
+            sentTable = t;
+            var target = Tabs.FirstOrDefault(x => x.Shell.IsLisp && !x.Exited) ?? NewTab(ShellInfo.Find("lisp"), from != null && Tabs.Contains(from) ? from.Cwd : null);
+            if (target.Exited) Restart(target);
+            Activate(target);
+            Activate();
+            string v = L.T("*tabella*", "*table*");
+            target.View.SendInput("(defparameter " + v + " (sent-table)) " + v + "\r");
+            target.View.Focus();
+        }
+
+        // (out n :tab nome) del Lisp: l'output dell'n-esimo comando dall'ultimo che ha scritto qualcosa nelle schede
+        // della shell (non quelle Lisp), o solo in quelle con il nome indicato; null se non c'è
+        string CommandOutputFor(int n, string tabName)
+        {
+            var found = new List<Tuple<DateTime, int, string>>();
+            int order = 0;
+            foreach (var t in Tabs)
+            {
+                if (t.Shell.IsLisp) continue;
+                if (tabName != null && t.Title.IndexOf(tabName, StringComparison.CurrentCultureIgnoreCase) < 0
+                    && !string.Equals(t.Shell.Id, tabName, StringComparison.OrdinalIgnoreCase) && !string.Equals(t.Shell.Short, tabName, StringComparison.OrdinalIgnoreCase)) continue;
+                lock (t.Term.Sync)
+                    foreach (var m in t.Term.Marks)
+                    {
+                        order++;
+                        if (!m.Done || m.InputLine < 0) continue;
+                        string s = t.Term.CommandOutput(m, 100000);
+                        if (s.Trim().Length > 0) found.Add(Tuple.Create(m.Started, order, s));
+                    }
+            }
+            var sorted = found.OrderByDescending(f => f.Item1).ThenByDescending(f => f.Item2).ToList();
+            return n <= sorted.Count ? sorted[n - 1].Item3 : null;
         }
 
         // «✦ Chiedi all'assistente» nella finestra della tabella: va solo quella tabella, solo adesso.
@@ -880,6 +920,9 @@ namespace CorbolPrompt
                 // appunti e dialoghi del Lisp sul thread dell'interfaccia; (notify ...) come le notifiche di fine comando
                 lisp.Interp.UiInvoke = f => Invoke(new Func<object>(() => f(this)));
                 lisp.Interp.NotifyHook = (title, text) => { try { BeginInvoke((Action)(() => ShowNotice(tab, title, text, false))); } catch { } };
+                // (out) legge gli output dei comandi delle altre schede; (sent-table) la tabella di «Usa nel Lisp»
+                lisp.Interp.OutHook = (n, name) => (string)Invoke(new Func<string>(() => CommandOutputFor(n, name)));
+                lisp.Interp.SentTableHook = () => sentTable;
             }
             s.Output += text =>
             {

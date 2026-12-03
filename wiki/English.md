@@ -13,6 +13,7 @@ Colors, full-screen programs (vi, less, edit...), scrollback, copy and paste all
 
 - **AI assistant**: explains errors and output and suggests commands, which you run with a click (Claude Code, Claude API, OpenAI-compatible services or a local model on the PC); with Claude Code, if you allow it, it can also search the internet
 - **command undo**: next to each command the files it created, modified or deleted in the folder, with **↶ Undo** and the differences
+- **every output becomes a table**: a command's output (PowerShell, `dir`, `tasklist`, JSON, CSV...) in a grid you can sort, filter, copy to Excel, chart, send to Lisp or to the assistant, without running it again
 - **favorites**: the commands you reuse, with a description, suggested according to the tab's shell
 - **Open in CorbolPrompt** in the right-click menu of folders in File Explorer
 - tabs come back when you reopen the app, in their folders

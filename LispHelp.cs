@@ -71,6 +71,9 @@ json-parse text
 json-encode data &key pretty
 read-json file
 ps command &key depth all
+parse-table text
+out &optional n &key tab text
+sent-table
 take n rows
 drop n rows
 sort-by key rows &key desc

@@ -97,6 +97,26 @@ Cosa sapere:
 
 Si spegne da **⋯ → Mostra i file cambiati dai comandi (Annulla)**. I limiti si cambiano in `settings.txt`: `undo.max.files`, `undo.max.folder.mb`, `undo.max.file.mb`, `undo.store.mb`, `undo.days`.
 
+### L'output come tabella
+Ogni output a colonne diventa una **tabella** da ordinare, filtrare, copiare in Excel e mettere in un grafico, senza rilanciare il comando. Quando passi il mouse su un comando il cui output sembra una tabella, a destra compare **⊞ tabella**: un clic la apre. Lo stesso da tasto destro sul comando → **⊞ Apri l'output come tabella** (c'è sempre, anche quando il ⊞ non compare) o con **Ctrl+Maiusc+D** per l'ultimo comando della scheda.
+
+Cosa riconosce: le tabelle di PowerShell (`Get-ChildItem`, anche `-Recurse`: le cartelle diventano una colonna; `Get-Process`, `Get-Service`, `Format-Table`), gli elenchi `Format-List` e quelli come `ipconfig` («Nome . . . : valore»), JSON (`ConvertTo-Json`), CSV e TSV, `dir` di cmd (anche `dir /s`), `tasklist`, `netstat`, `docker ps` e in generale le colonne allineate. Se non trova colonne, mostra una riga di testo per riga. Riconosce anche il **tipo** di ogni colonna: numeri (con la virgola o con il punto), dimensioni (`6.384 K`, `1,5 GB`), percentuali, date.
+
+La finestra (si apre a parte: il terminale resta libero, e se ne possono aprire più di una):
+- **clic sull'intestazione** ordina secondo il tipo: i numeri come numeri, le dimensioni in byte, le date come date; le celle vuote restano in fondo. Tasto destro sull'intestazione: *Ordina crescente / decrescente*, *Ordine dell'output*, *Rinomina la colonna...*, *Nascondi la colonna*, *Mostra tutte le colonne*. Le colonne si spostano trascinandole;
+- **Filtra**: le righe che contengono tutte le parole scritte, in una colonna qualunque (`roma 34`). **Ctrl+F** ci va, **Esc** lo svuota;
+- **Colonne ▾**: quali mostrare;
+- **Righe ↔ colonne**: scambia righe e colonne, comodo per gli elenchi con tanti campi e poche righe (`ipconfig`); per un oggetto solo è già girata;
+- **Copia**: le righe e le colonne mostrate, da incollare in Excel con Ctrl+V. **Salva come CSV...**: con il separatore che Excel si aspetta (in italiano il punto e virgola) e le lettere accentate giuste;
+- **▮ Grafico**: un grafico a barre delle righe mostrate (segue il filtro): somma, media o massimo di una colonna di numeri, o quante righe, per ogni valore di un'altra colonna. Parte da solo con una scelta sensata (la dimensione per nome dei file, la memoria per i processi, le righe per stato dei servizi); passando il mouse su una barra si vede il dettaglio, tasto destro → *Copia l'immagine*;
+- **λ Usa nel Lisp**: la tabella come la vedi (filtro, ordine, colonne, nomi) va in una scheda Lisp, nella variabile `*tabella*`; vedi [[Guida al Lisp|Lisp#dati-dalla-shell]];
+- **✦ Chiedi all'assistente...**: scrivi una domanda; all'assistente vanno la domanda e la tabella come la vedi, **solo quando premi** (al massimo 15.000 caratteri: di una tabella enorme le prime righe, e glielo dice). Se hai spento l'invio delle righe del terminale all'assistente, prima chiede conferma; l'impostazione resta com'è.
+
+Cosa sapere:
+- legge **solo quello che il comando ha scritto sullo schermo**: le celle che PowerShell ha già tagliato con `…` restano tagliate (per vederle intere: `| Format-Table -AutoSize`, `| Format-List` o `| ConvertTo-Json`), e un output più lungo della cronologia dello schermo (10.000 righe) è già perso in parte;
+- non rilancia mai il comando;
+- un formato strano può venire riconosciuto male: in quel caso *Righe ↔ colonne*, *Rinomina la colonna* o l'assistente aiutano.
+
 ### Avviso a fine comando
 Quando un comando che dura almeno **10 secondi** finisce in una scheda che non stai guardando, sul nome della scheda compare un **pallino**: verde se è andato bene, rosso se è fallito; sparisce aprendo la scheda. Se CorbolPrompt è in secondo piano o ridotto a icona, la sua icona lampeggia nella barra delle applicazioni e arriva una **notifica di Windows** con il comando e la durata: un clic riporta alla scheda. Si spegne da **⋯ → Avvisa quando finisce un comando lungo**. Funziona in PowerShell, nel Prompt dei comandi e nel Lisp.
 
@@ -104,7 +124,7 @@ Quando un comando che dura almeno **10 secondi** finisce in una scheda che non s
 Trascinando file o cartelle da Esplora file sul terminale se ne scrive il **percorso**, tra virgolette se serve e nel formato della shell (`/mnt/c/...` in WSL, `/c/...` in Git Bash, stringa nel Lisp). Il comando non parte: completi e premi Invio.
 
 ### Il menu del tasto destro sul terminale
-*Apri*, *Copia il link*, *Mostra in Esplora file* (su un link), *Spiega l'errore di questo comando* (su un comando fallito), *Cosa ha cambiato questo comando...* (su un comando che ha cambiato dei file), *Copia*, *Incolla*, *Seleziona tutto*, *Aggiungi ai preferiti...* (con del testo selezionato), *Cerca nel testo...*, *Stampa...*, *Spiega la selezione / lo schermo con l'assistente*, *Chiedi all'assistente...*, *Cancella la cronologia dello schermo*.
+*Apri*, *Copia il link*, *Mostra in Esplora file* (su un link), *Spiega l'errore di questo comando* (su un comando fallito), *Copia il comando*, *Copia l'output del comando*, *⊞ Apri l'output come tabella* (su un comando), *Cosa ha cambiato questo comando...* (su un comando che ha cambiato dei file), *Copia*, *Incolla*, *Seleziona tutto*, *Aggiungi ai preferiti...* (con del testo selezionato), *Cerca nel testo...*, *Stampa...*, *Spiega la selezione / lo schermo con l'assistente*, *Chiedi all'assistente...*, *Cancella la cronologia dello schermo*.
 
 ## L'assistente
 *Cosa si può chiedere, con esempi, e i comandi dell'IA nel Lisp: vedi [[Assistente IA|Assistente-IA]].*
@@ -182,6 +202,7 @@ Il menu resta aperto mentre sposti il mouse: si chiude scegliendo una voce, clic
 | F3 / Maiusc+F3 | risultato precedente / successivo |
 | Ctrl+Maiusc+↑ / ↓ | comando precedente / successivo |
 | Ctrl+Maiusc+Z | file cambiati dall'ultimo comando, con Annulla |
+| Ctrl+Maiusc+D | l'output dell'ultimo comando come tabella |
 | Ctrl+clic | apre l'indirizzo o il percorso sotto il mouse |
 | Ctrl+F1 | questa guida |
 | Maiusc+PagSu / PagGiù | scorre la cronologia dello schermo |

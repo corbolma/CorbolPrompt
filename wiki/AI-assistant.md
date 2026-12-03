@@ -171,6 +171,7 @@ All the details are in the [[Lisp guide|Lisp-guide#ai-in-the-language]].
 | the last 40 lines of another tab | as above, and only if you name it in the question or speak of "tabs" |
 | the command and its exit code | with **Explain the error** |
 | that command's output | with **Explain the error**, if the option is on (up to 0.4.0, even when off) |
+| the question, the command and the table as you see it (rows and columns shown, at most 15,000 characters) | with **✦ Ask the assistant...** in the [[table window|User-guide#output-as-a-table]]; if the option above is off, it asks first |
 | only the question and the data you pass | with `ask` and `ask-data` |
 | the name, arguments, description and examples; if an attempt fails, the error | with `ai-defun` |
 | the code and the error | with `(why)` |
