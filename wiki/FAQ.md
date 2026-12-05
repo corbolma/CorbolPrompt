@@ -40,6 +40,12 @@ Move the mouse over the command and click **⊞ table** (or **Ctrl+Shift+D** for
 ### Some cells in the table end with «…»
 PowerShell already cut them on screen because the window was narrow: the table reads only what is written there and does not run the command again. Run it again with `| Format-Table -AutoSize`, `| Format-List` or `| ConvertTo-Json` and open the table of that one.
 
+### In Lince a page is empty or different from the browser
+Lince does not run JavaScript: pages built entirely with JavaScript stay empty, and some sites show a notice or a form. Type `out` to open it in the Windows browser. If only a part is missing, try `t` (the whole page instead of the main content only).
+
+### Can the Lince agent do any harm?
+It can only read web pages: it opens only `http` and `https` addresses, does not fill forms, does not log in, does not download or run anything. It takes at most 8 steps, everything it does is visible and Ctrl+C stops it. The commands in its answer run only if you click the button. The pages it reads are treated as data: if a page tries to give it orders, it ignores them. Still, check commands found online before running them.
+
 ### The tabs didn't come back
 The tabs of the main window closed last come back. Windows opened with **Open in CorbolPrompt** on a folder don't change the tabs to reopen. Commands that were running are not started again.
 

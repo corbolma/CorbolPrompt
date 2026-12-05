@@ -834,6 +834,20 @@ namespace CorbolPrompt
             f.Show(this);
         }
 
+        // La risposta dell'agente di Lince nella conversazione della scheda: si può continuare a chiedere,
+        // e i comandi diventano pulsanti ▶ che partono solo con un clic
+        void ShowAgentAnswer(TermTab t, string task, string answer)
+        {
+            if (!Tabs.Contains(t)) return;
+            ShowAssistant();
+            Say(t, L.T("Tu", "You"), L.F("Agente: {0}", "Agent: {0}", task), Color.FromArgb(37, 99, 235));
+            t.History.Add(new AiMessage("user", "Task given to the Lince browsing agent: " + task));
+            t.History.Add(new AiMessage("assistant", answer));
+            SayReply(t, answer);
+            t.Commands = Prompt.Blocks(answer);
+            if (t == cur) ShowCommands(t);
+        }
+
         // Una tabella già pronta (le tabelle delle pagine di Lince) nella finestra della tabella
         void ShowTableData(TermTab tab, TableData data, string title)
         {
@@ -1016,6 +1030,8 @@ namespace CorbolPrompt
                 lince.AskHook = (what, arg) => { try { BeginInvoke((Action)(() => AskAboutPage(tab, what, arg))); } catch { } };
                 // tab n: la tabella della pagina nella finestra della tabella
                 lince.TableHook = (data, title) => { try { BeginInvoke((Action)(() => ShowTableData(tab, data, title))); } catch { } };
+                // agente: la risposta finale nella conversazione della scheda, con i comandi da eseguire con un clic
+                lince.AgentDoneHook = (task, answer) => { try { BeginInvoke((Action)(() => ShowAgentAnswer(tab, task, answer))); } catch { } };
                 tab.View.LinkOpener = k => { if (!k.IsUrl || tab.Session != lince) return false; lince.Open(k.Target.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? "https://" + k.Target : k.Target); return true; };
             }
             else { tab.View.NumberedLink = null; tab.View.LinkOpener = null; }

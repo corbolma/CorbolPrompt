@@ -162,7 +162,7 @@ namespace CorbolPrompt
         }
     }
 
-    class LinceSession : ISession
+    partial class LinceSession : ISession
     {
         public event Action<string> Output;
         public event Action<int> Exited;
@@ -324,6 +324,7 @@ namespace CorbolPrompt
             string first = (sp < 0 ? s : s.Substring(0, sp)).ToLowerInvariant();
             string rest = sp < 0 ? "" : s.Substring(sp + 1).Trim();
             if (SearchWords.Contains(first) && rest.Length > 0) return "search:" + rest;
+            if (first == "agente" || first == "agent") return rest.Length > 0 ? "agent:" + rest : "agent:";
             string ai;
             if (AiWords.TryGetValue(first, out ai) && ((ai != "summary" && ai != "commands") || rest.Length == 0)) return "ai:" + ai + (rest.Length > 0 ? " " + rest : "");
             string cmd;
@@ -399,6 +400,7 @@ namespace CorbolPrompt
                     }
             }
             if (kind == "ai") return AskAi(arg);
+            if (kind == "agent") return Agent(arg);
             // comandi
             string name = arg, num = null;
             int sp = arg.IndexOf(' ');
@@ -477,7 +479,7 @@ namespace CorbolPrompt
 
         // La pagina mostrata, come testo per l'assistente: titolo, indirizzo, testo con i numeri dei link, elenco dei link.
         // Il testo è segnato come contenuto del web: un dato da leggere, non istruzioni. null se non c'è una pagina.
-        public string PageForAi(int maxText = 40000)
+        public string PageForAi(int maxText = 40000, int linkRoom = 12000)
         {
             var p = shownPage;
             if (p == null) return null;
@@ -497,7 +499,7 @@ namespace CorbolPrompt
             if (p.Links.Count > 0)
             {
                 sb.Append("Links of the page (number, text, address):\n");
-                int room = 12000, n = 0;
+                int room = linkRoom, n = 0;
                 foreach (var k in p.Links)
                 {
                     string line = "[" + k.N + "] " + (k.Text.Length > 80 ? k.Text.Substring(0, 79) + "…" : k.Text) + " — " + k.Url + "\n";
@@ -615,8 +617,31 @@ namespace CorbolPrompt
             }
             int w = PageWidth();
             v.Page = v.Html ? LincePage.Render(v.Body, v.Url, w, v.Whole) : LincePage.RenderText(v.Body, v.Url, w);
-            pageStart = EmitPage(v);
+            pageStart = compactPages ? EmitCompact(v) : EmitPage(v);
             return 0;
+        }
+
+        bool compactPages;   // l'agente: delle pagine si mostrano solo titolo, indirizzo e misure
+
+        // La pagina in breve (per l'agente): resta la pagina mostrata, «p» la fa vedere intera
+        long EmitCompact(Visit v)
+        {
+            var p = v.Page;
+            string title = p.IsSearch && v.Query != null ? L.F("Ricerca: {0}", "Search: {0}", v.Query) : p.Title.Length > 0 ? p.Title : v.Url;
+            Emit("\x1b]0;Lince · " + title.Replace("\x07", "").Replace("\x1b", "") + "\x07");
+            long start = CurLine();
+            shownPage = p;
+            shownQuery = p.IsSearch ? v.Query : null;
+            lock (shown) { shown.Add(new KeyValuePair<long, LincePage>(start, p)); if (shown.Count > 200) shown.RemoveAt(0); }
+            var sb = new StringBuilder();
+            sb.Append("  \x1b[1m").Append(title).Append("\x1b[0m");
+            if (!p.IsSearch) sb.Append("  \x1b[90m").Append(v.Url).Append("\x1b[0m");
+            sb.Append("\n  \x1b[90m");
+            if (p.IsSearch) sb.Append(L.F("{0} risultati", "{0} results", p.Results.Count));
+            else sb.Append(L.F("{0} righe · {1} link · {2} tabelle", "{0} lines · {1} links · {2} tables", p.Lines.Count, p.Links.Count, p.Tables.Count));
+            sb.Append("\x1b[0m\n");
+            Emit(sb.ToString());
+            return start;
         }
 
         LinceFetch Fetch(string url, Dictionary<string, string> post)
@@ -719,7 +744,7 @@ namespace CorbolPrompt
                 new[] { L.T("indirizzo", "address"), L.T("apre la pagina: esempio.it, https://…, un file .html", "opens the page: example.com, https://…, an .html file") },
                 new[] { L.T("parole", "words"), L.T("cerca con DuckDuckGo (o «cerca …» per cercare un indirizzo)", "searches with DuckDuckGo (or “search …” to search for an address)") },
                 new[] { L.T("numero", "number"), L.T("apre il link con quel numero; anche Ctrl+clic su [n]", "opens the link with that number; also Ctrl+click on [n]") },
-                new[] { "i, a", L.T("indietro, avanti (anche b, f)", "back, forward (also i, a)") },
+                new[] { L.T("i, a", "b, f"), L.T("indietro, avanti (anche b, f)", "back, forward (also i, a)") },
                 new[] { "+", L.T("altri risultati della ricerca", "more search results") },
                 new[] { "t, p", L.T("la pagina intera, solo il contenuto principale", "the whole page, main content only") },
                 new[] { "l", L.T("elenco dei link della pagina", "list of the page's links") },
@@ -730,6 +755,7 @@ namespace CorbolPrompt
                 new[] { L.T("riassumi", "summary"), L.T("l'assistente riassume la pagina", "the assistant summarizes the page") },
                 new[] { L.T("chiedi …", "ask …"), L.T("una domanda all'assistente sulla pagina", "a question to the assistant about the page") },
                 new[] { L.T("traduci [lingua]", "translate [language]"), L.T("l'assistente traduce la pagina (nella tua lingua, se non ne scrivi una)", "the assistant translates the page (into your language, unless you name one)") },
+                new[] { L.T("agente …", "agent …"), L.F("l'IA naviga da sola per un compito (al massimo {0} passi, Ctrl+C la ferma)", "the AI browses on its own for a task (at most {0} steps, Ctrl+C stops it)", AgentSteps) },
                 new[] { L.T("comandi", "commands"), L.T("i comandi della pagina, da eseguire con un clic in una scheda di shell", "the page's commands, to run with a click in a shell tab") },
                 new[] { L.T("fuori [n]", "out [n]"), L.T("apre la pagina (o il link n) nel browser di Windows", "opens the page (or link n) in the Windows browser") },
                 new[] { L.T("PagSu, PagGiù, spazio", "PgUp, PgDn, space"), L.T("scorrono la pagina", "scroll the page") },
@@ -781,6 +807,8 @@ namespace CorbolPrompt
         void Interrupt()
         {
             cancel = true;
+            var ac = agentCancel;
+            if (ac != null) try { ac.Cancel(); } catch { }
             lock (reqLock) if (request != null) try { request.Abort(); } catch { }
         }
 

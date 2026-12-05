@@ -276,6 +276,26 @@ Note: since keys become lowercase, `json-encode` does not bring back the origina
 ```
 The **λ Use in Lisp** button opens the Lisp tab (or creates it) and types `(defparameter *table* (sent-table)) *table*`: the data is in `*table*`.
 
+## The web
+*Since version 0.9.0.* Web pages as data, with the reader of [[Lince|User-guide#lince-the-text-browser]]. The address can also be written without `https://`; **Ctrl+C** stops.
+| Function | Returns |
+|---|---|
+| `(web-text url)` | the readable text of the page, main content only (`:all t` for the whole page) |
+| `(web-links url)` | the links: plists `(:n :text :url)` |
+| `(web-tables url)` | all the data tables, each one as a list of plists |
+| `(web-table url [n])` | table n (the first by default) as a list of plists, like `ps` and `parse-table` |
+| `(web-page url)` | `(:title :url :text :links :tables)` |
+| `(web-search "words")` | DuckDuckGo results: plists `(:title :url :snippet)` |
+
+Headers become keys as in `ps` ("Latest release" → `:latest-release`); merged cells are repeated in every row; notes like `[1]` and icons are removed.
+```lisp
+λ> (->> (web-table "en.wikipedia.org/wiki/Comparison_of_web_browsers")
+        (count-by :layout-engine)
+        (take 3))
+(("Blink" . 46) ("WebKit" . 33) ("Custom" . 28))
+λ> (mapcar :title (take 3 (web-search "lynx browser")))
+```
+
 ## AI in the language
 To get started, with simple examples: [[AI assistant|AI-assistant#ai-commands-in-lisp]].
 

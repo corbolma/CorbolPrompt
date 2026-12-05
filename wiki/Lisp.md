@@ -276,6 +276,26 @@ Nota: dato che le chiavi diventano minuscole, `json-encode` non ricrea le maiusc
 ```
 Il pulsante **λ Usa nel Lisp** apre la scheda Lisp (o la crea) e scrive `(defparameter *tabella* (sent-table)) *tabella*`: i dati sono in `*tabella*`.
 
+## Il web
+*Dalla versione 0.9.0.* Le pagine web come dati, con il lettore di [[Lince|Guida-utente#lince-il-browser-testuale]]. L'indirizzo si scrive anche senza `https://`; **Ctrl+C** interrompe.
+| Funzione | Restituisce |
+|---|---|
+| `(web-text url)` | il testo leggibile della pagina, solo il contenuto principale (`:all t` per la pagina intera) |
+| `(web-links url)` | i link: plist `(:n :text :url)` |
+| `(web-tables url)` | tutte le tabelle di dati, ognuna come lista di plist |
+| `(web-table url [n])` | la tabella n (di serie la prima) come lista di plist, come `ps` e `parse-table` |
+| `(web-page url)` | `(:title :url :text :links :tables)` |
+| `(web-search "parole")` | i risultati di DuckDuckGo: plist `(:title :url :snippet)` |
+
+Le intestazioni diventano chiavi come in `ps` («Latest release» → `:latest-release`); le celle unite si ripetono in ogni riga; le note `[1]` e le icone si tolgono.
+```lisp
+λ> (->> (web-table "en.wikipedia.org/wiki/Comparison_of_web_browsers")
+        (count-by :layout-engine)
+        (take 3))
+(("Blink" . 46) ("WebKit" . 33) ("Custom" . 28))
+λ> (mapcar :title (take 3 (web-search "lynx browser")))
+```
+
 ## L'IA nel linguaggio
 Per cominciare, con esempi semplici: [[Assistente IA|Assistente-IA#i-comandi-dellia-nel-lisp]].
 
