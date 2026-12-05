@@ -325,6 +325,27 @@ namespace CorbolPrompt
             Check("agente: ogni compito chiede di nuovo", asked.Count, 1);
             Check("sito senza www", LinceSession.SiteOf("https://WWW.Esempio.it/a?b=1"), "esempio.it");
 
+            // fase 3: il codice Lisp della risposta; avvisi per funzioni di sistema e indirizzi non letti
+            ai.Replies.Clear(); ai.Seen.Clear(); doneAnswer = null;
+            ai.Replies.AddRange(new[]
+            {
+                "{\"action\":\"open\",\"value\":\"" + u + "/\"}",
+                "{\"action\":\"answer\",\"value\":\"Ecco la tabella.\\n```lisp\\n(web-links \\\"" + u + "/\\\")\\n```\"}",
+            });
+            string good = run("agente fammi una tabella dei link");
+            Check("agente: blocco Lisp con una pagina letta, nessun avviso", good.Contains("(web-links \"" + u + "/\")") && !good.Contains("⚠") && !doneAnswer.Contains("⚠"), true);
+            Check("agente: due passi", ai.Seen.Count, 2);
+            ai.Replies.Clear(); ai.Seen.Clear(); doneAnswer = null;
+            ai.Replies.AddRange(new[]
+            {
+                "{\"action\":\"open\",\"value\":\"" + u + "/\"}",
+                "{\"action\":\"answer\",\"value\":\"Ecco.\\n```lisp\\n(progn (sh \\\"del x\\\") (web-table \\\"https://altro.example/dati\\\" 1))\\n```\"}",
+            });
+            string bad = run("agente fammi una tabella");
+            Check("agente: avviso per sh", doneAnswer.Contains("⚠ The Lisp code uses (sh …), which is not needed to read data"), true);
+            Check("agente: avviso per un indirizzo non letto", doneAnswer.Contains("⚠ The Lisp code opens addresses the agent did not read: https://altro.example/dati"), true);
+            Check("agente: avvisi anche nel terminale", bad.Contains("⚠ The Lisp code uses (sh"), true);
+
             // al massimo 8 passi
             ai.Replies.Clear(); ai.Seen.Clear();
             ai.Replies.Add("{\"action\":\"back\",\"value\":\"\"}");
@@ -490,6 +511,8 @@ namespace CorbolPrompt
                 Check("tab senza numero con più tabelle: elenco", run("tab").Contains("⊞ 2") && opened.Count == 0, true);
                 Check("tab 2", run("tab 2").Contains("table 2 opened") && opened.LastOrDefault() == "Tabelle · table 2|1", true);
                 Check("tab 5", run("tab 5").Contains("There is no table 5: this page has tables 1 to 2."), true);
+                string forAi = s.PageForAi();
+                Check("pagina per l'IA: le tabelle con le chiavi", forAi.Contains("table 1: A · B — 1 rows; keys :a :b\ntable 2: Seconda — 1 rows; keys :x :y\n"), true);
 
                 // 0.10.0, fase 1: «lisp» manda la pagina mostrata alla scheda Lisp, senza scaricarla di nuovo
                 LincePage sent = null;

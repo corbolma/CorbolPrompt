@@ -12,6 +12,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace CorbolPrompt
@@ -31,6 +32,8 @@ namespace CorbolPrompt
 
         // I siti che l'utente ha permesso per il compito in corso
         HashSet<string> agentSites;
+        // Gli indirizzi delle pagine aperte per il compito in corso (per controllare il codice Lisp della risposta)
+        HashSet<string> agentOpened;
         const string SearchSite = "html.duckduckgo.com";
 
         volatile CancellationTokenSource agentCancel;
@@ -52,7 +55,8 @@ RULES
 - You can only read pages. You cannot fill forms, log in, buy, download or run anything. If the task needs that, answer by explaining what the user should do.
 - Use few steps: usually search, open the one to three most relevant results, then answer. You have at most {N} steps; at the last step the action must be answer.
 - Prefer official and primary sources (the project's own site, documentation, release notes) over blogs and aggregators.
-- The answer: in the language of the task, short and practical, based only on what you read; cite the addresses you used. If you did not find it, say so and say what you found. Commands for the user go in fenced code blocks tagged with their shell (```powershell, ```cmd, ```bash): the user runs them only with a click.";
+- The answer: in the language of the task, short and practical, based only on what you read; cite the addresses you used. If you did not find it, say so and say what you found. Commands for the user go in fenced code blocks tagged with their shell (```powershell, ```cmd, ```bash): the user runs them only with a click.
+- Data: when the task asks for a list, a table or a comparison (versions, prices, dates, sizes...), add to the answer one short ```lisp block (CorbolPrompt Lisp, a small Common Lisp) that builds that table, so the user can sort, filter or chart it; it runs only when the user clicks it. Prefer the tables of the pages you opened: (web-table ""address"" n) with the exact address of a page you opened and the table number and row keys listed under that page; shape the rows with (->> rows (filter (lambda (r) ...)) (sort-by :key :desc t) (select :a :b)), (getf r :key) reads a field, (append rows1 rows2) joins two pages. If the data is only in the text, write the rows you read as a quoted list of plists: '((:name ""..."" :version ""..."") ...), with only values you read. The block must end with the list of rows and must only read data: no sh, pwsh, run, files, http-post or other addresses.";
 
         int Agent(string task)
         {
@@ -86,6 +90,7 @@ RULES
             var steps = new List<string>();
             agentCancel = new CancellationTokenSource();
             agentSites = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { SearchSite };
+            agentOpened = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             compactPages = true;
             try
             {
@@ -123,6 +128,7 @@ RULES
                 compactPages = false;
                 agentCancel = null;
                 agentSites = null;
+                agentOpened = null;
             }
         }
 
@@ -246,6 +252,7 @@ RULES
         {
             if (code != 0 || shownPage == null) return "the page could not be opened";
             var p = shownPage;
+            if (agentOpened != null) agentOpened.Add(p.Url.TrimEnd('/'));
             if (p.IsSearch) return p.Results.Count + " search results";
             return "opened \"" + (p.Title.Length > 0 ? p.Title : p.Url) + "\" (" + p.Url + ")";
         }
@@ -254,6 +261,9 @@ RULES
         void AgentAnswer(string task, string answer)
         {
             if (answer.Length == 0) answer = L.T("(nessuna risposta)", "(no answer)");
+            // gli avvisi sul codice Lisp vanno in fondo alla risposta: si vedono anche nel pannello, vicino al pulsante
+            var notes = LispWarnings(answer);
+            if (notes.Count > 0) answer = answer.TrimEnd() + "\n\n" + string.Join("\n", notes.Select(n => "⚠ " + n));
             var sb = new StringBuilder("\n\x1b[1;35m◆ " + L.T("Risposta", "Answer") + "\x1b[0m\n");
             foreach (var part in global::CorbolPrompt.Prompt.Parts(answer))
             {
@@ -264,6 +274,29 @@ RULES
                 sb.Append("\x1b[90m").Append(L.T("I comandi sono anche nel riquadro dell'assistente: partono solo se li premi.", "The commands are also in the assistant panel: they run only if you click them.")).Append("\x1b[0m\n");
             Emit(sb.ToString());
             if (AgentDoneHook != null) AgentDoneHook(task, answer);
+        }
+
+        // Funzioni che il codice per una tabella non deve usare: eseguono, scrivono o mandano dati
+        static readonly Regex LispSystemRx = new Regex(@"\((sh|pwsh|run|run-lines|delete-file|write-file|append-file|mkdir|cd|load|eval|setenv|http-get|http-post|http-json|with-open-file|open|set-clipboard|notify|ask|ask-data|ai-defun)[\s)]", RegexOptions.IgnoreCase);
+        static readonly Regex UrlRx = new Regex(@"https?://[^\s""')]+", RegexOptions.IgnoreCase);
+
+        // Il codice Lisp della risposta: avvisa se usa funzioni di sistema o indirizzi che l'agente non ha aperto
+        // (una pagina letta potrebbe averglieli suggeriti). Il codice parte comunque solo con un clic.
+        public List<string> LispWarnings(string answer)
+        {
+            var notes = new List<string>();
+            foreach (var b in global::CorbolPrompt.Prompt.Blocks(answer).Where(x => x.Lang == "lisp"))
+            {
+                var m = LispSystemRx.Match(b.Code);
+                if (m.Success)
+                    notes.Add(L.F("Il codice Lisp usa ({0} …), che non serve per leggere dati: controllalo bene prima di premerlo.",
+                                  "The Lisp code uses ({0} …), which is not needed to read data: check it carefully before clicking it.", m.Groups[1].Value.ToLowerInvariant()));
+                var unknown = UrlRx.Matches(b.Code).Cast<Match>().Select(x => x.Value.TrimEnd('.', ',', ';'))
+                                   .Where(u => agentOpened == null || !agentOpened.Contains(u.TrimEnd('/'))).Distinct().ToList();
+                if (unknown.Count > 0)
+                    notes.Add(L.F("Il codice Lisp apre indirizzi che l'agente non ha letto: {0}", "The Lisp code opens addresses the agent did not read: {0}", string.Join(", ", unknown)));
+            }
+            return notes.Distinct().ToList();
         }
     }
 }

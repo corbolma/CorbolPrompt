@@ -588,14 +588,7 @@ $r = @($r | ForEach-Object { if ($null -eq $_) { return }; if (__cpRaw $_) { $c 
         public object TableToLisp(TableData t)
         {
             if (t.Format == "lines") return ToList(t.Rows.Select(r => (object)r[0]).ToList(), null);
-            var keys = new List<Sym>();
-            var used = new HashSet<string>();
-            foreach (var c in t.Columns)
-            {
-                string k = KebabCase(c), u = k;
-                for (int i = 2; !used.Add(u); i++) u = k + "-" + i;
-                keys.Add(Intern(":" + u));
-            }
+            var keys = TableKeys(t).Select(k => Intern(k)).ToList();
             var rows = new List<object>();
             for (int r = 0; r < t.Rows.Count; r++)
             {
@@ -616,6 +609,20 @@ $r = @($r | ForEach-Object { if ($null -eq $_) { return }; if (__cpRaw $_) { $c 
                 rows.Add(ToList(items, null));
             }
             return ToList(rows, null);
+        }
+
+        // Le chiavi delle righe di una tabella nel Lisp (":nome-immagine"); due colonne con lo stesso nome → :nome, :nome-2
+        public static List<string> TableKeys(TableData t)
+        {
+            var keys = new List<string>();
+            var used = new HashSet<string>();
+            foreach (var c in t.Columns)
+            {
+                string k = KebabCase(c), u = k;
+                for (int i = 2; !used.Add(u); i++) u = k + "-" + i;
+                keys.Add(":" + u);
+            }
+            return keys;
         }
 
         public static string KebabCase(string name)

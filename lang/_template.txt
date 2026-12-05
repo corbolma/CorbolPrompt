@@ -549,3 +549,5 @@ not allowed: {0} =
 (no answer) = 
 Answer = 
 The commands are also in the assistant panel: they run only if you click them. = 
+The Lisp code uses ({0} …), which is not needed to read data: check it carefully before clicking it. = 
+The Lisp code opens addresses the agent did not read: {0} = 

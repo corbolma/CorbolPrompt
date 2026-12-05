@@ -514,6 +514,19 @@ namespace CorbolPrompt
                     room -= line.Length; n++;
                 }
             }
+            if (p.Tables.Count > 0)
+            {
+                // per il codice Lisp: quale tabella e con quali chiavi (come le dà parse-table)
+                sb.Append("Data tables of the page (in Lisp: (web-table \"address\" n), or (nth (1- n) (getf (sent-page) :tables)) for the page the user is reading; each row is a plist with these keys):\n");
+                for (int i = 0; i < p.Tables.Count && i < 20; i++)
+                {
+                    var t = p.Tables[i];
+                    sb.Append("table ").Append(i + 1).Append(": ").Append(p.TableNames[i]).Append(" — ").Append(t.Rows.Count).Append(" rows");
+                    if (t.Format != "lines") sb.Append("; keys ").Append(string.Join(" ", Interp.TableKeys(t)));
+                    sb.Append('\n');
+                }
+                if (p.Tables.Count > 20) sb.Append("(").Append(p.Tables.Count - 20).Append(" more tables not listed)\n");
+            }
             return sb.ToString();
         }
 
