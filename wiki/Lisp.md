@@ -286,6 +286,7 @@ Il pulsante **λ Usa nel Lisp** apre la scheda Lisp (o la crea) e scrive `(defpa
 | `(web-table url [n])` | la tabella n (di serie la prima) come lista di plist, come `ps` e `parse-table` |
 | `(web-page url)` | `(:title :url :text :links :tables)` |
 | `(web-search "parole")` | i risultati di DuckDuckGo: plist `(:title :url :snippet)` |
+| `(sent-page)` | *dalla 0.10.0:* la pagina mandata da WebLince con il comando `lisp` (o con un blocco **[Lisp]** dell'assistente), senza scaricarla di nuovo: come `web-page`, più `:results` per una pagina di risultati di ricerca; `:brief t` la dà in breve (testo accorciato, quanti link, tabelle e risultati) |
 
 Le intestazioni diventano chiavi come in `ps` («Latest release» → `:latest-release`); le celle unite si ripetono in ogni riga; le note `[1]` e le icone si tolgono.
 ```lisp
@@ -294,6 +295,8 @@ Le intestazioni diventano chiavi come in `ps` («Latest release» → `:latest-r
         (take 3))
 (("Blink" . 46) ("WebKit" . 33) ("Custom" . 28))
 λ> (mapcar :title (take 3 (web-search "lynx browser")))
+;; in WebLince, sulla pagina dei download: lisp
+λ> (->> (first (getf *pagina* :tables)) (filter (lambda (r) (equal (getf r :sistema) "Windows"))) (sort-by :data :desc t))
 ```
 
 ## L'IA nel linguaggio

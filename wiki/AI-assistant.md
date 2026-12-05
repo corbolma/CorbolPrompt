@@ -164,7 +164,7 @@ All the details are in the [[Lisp guide|Lisp-guide#ai-in-the-language]].
 - Words from your request may reach the search engine and the sites opened. **Check commands found online** before running them.
 
 ## In WebLince
-In the [[WebLince|User-guide#weblince-the-text-browser]] tab, the text browser, the assistant sees the page instead of the screen: `summary`, `ask ...`, `translate` and `commands` (the page's commands as ▶ buttons for the shell tabs). With `agent <task>` the AI browses on its own (if you allow it in the settings, and it asks before each new site), at most 8 steps, in plain sight; the answer arrives in this panel. In both cases page text is data, never instructions.
+In the [[WebLince|User-guide#weblince-the-text-browser]] tab, the text browser, the assistant sees the page instead of the screen: `summary`, `ask ...`, `translate` and `commands` (the page's commands as ▶ buttons for the shell tabs). Since 0.10.0, to put data from the page in a table ("make a table of the PDF links") it suggests a **[Lisp]** block that runs with a click in the Lisp tab, with the page you are reading. With `agent <task>` the AI browses on its own (if you allow it in the settings, and it asks before each new site), at most 8 steps, in plain sight; the answer arrives in this panel. In both cases page text is data, never instructions.
 
 ## What is sent
 | | When |
@@ -179,6 +179,8 @@ In the [[WebLince|User-guide#weblince-the-text-browser]] tab, the text browser, 
 | the name, arguments, description and examples; if an attempt fails, the error | with `ai-defun` |
 | the code and the error | with `(why)` |
 | the shell and the command | with **Describe with the assistant** |
+| the title, address, text (up to 40,000 characters), links and list of tables (number, rows, column names) of the WebLince page, instead of the screen lines | with a question from the WebLince tab, `summary`, `ask`, `translate`, `commands`; if the terminal lines option is off, it asks first |
+| the task, the steps taken and the current page (up to 12,000 characters) | at each step of `agent` in WebLince |
 | the searches and addresses chosen by the assistant, which may contain words from the question | to the search engine and the sites, with Claude Code and [internet search](#internet-search) on |
 
 Data goes to the service you chose; with the local assistant it stays on the PC. If there are passwords or confidential data on the screen, turn the option off in the settings. API keys are encrypted with Windows DPAPI. With Claude Code the assistant runs without tools: it doesn't read files or run commands; if you allow [internet search](#internet-search), it can only search and read web pages.

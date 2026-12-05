@@ -286,6 +286,7 @@ The **λ Use in Lisp** button opens the Lisp tab (or creates it) and types `(def
 | `(web-table url [n])` | table n (the first by default) as a list of plists, like `ps` and `parse-table` |
 | `(web-page url)` | `(:title :url :text :links :tables)` |
 | `(web-search "words")` | DuckDuckGo results: plists `(:title :url :snippet)` |
+| `(sent-page)` | *since 0.10.0:* the page sent from WebLince with the `lisp` command (or with a **[Lisp]** block of the assistant), without downloading it again: like `web-page`, plus `:results` for a search results page; `:brief t` gives it briefly (shortened text, how many links, tables and results) |
 
 Headers become keys as in `ps` ("Latest release" → `:latest-release`); merged cells are repeated in every row; notes like `[1]` and icons are removed.
 ```lisp
@@ -294,6 +295,8 @@ Headers become keys as in `ps` ("Latest release" → `:latest-release`); merged 
         (take 3))
 (("Blink" . 46) ("WebKit" . 33) ("Custom" . 28))
 λ> (mapcar :title (take 3 (web-search "lynx browser")))
+;; in WebLince, on the downloads page: lisp
+λ> (->> (first (getf *page* :tables)) (filter (lambda (r) (equal (getf r :system) "Windows"))) (sort-by :date :desc t))
 ```
 
 ## AI in the language

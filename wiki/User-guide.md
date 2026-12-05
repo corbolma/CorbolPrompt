@@ -181,6 +181,7 @@ At the `weblince>` prompt you type:
 | `l`, `u [n]` | the list of links; the address of the page or of link n |
 | `r`, `c` | reload; the history of the tab's pages |
 | `tables`, `tab [n]` | the page's data tables; `tab n` opens table n in the [[table window|User-guide#output-as-a-table]] |
+| `lisp` | the page in the Lisp tab as `*page*`, to make tables (see below) |
 | `summary`, `ask ...`, `translate [language]`, `commands` | the assistant on the page (see below) |
 | `agent ...` | the AI browses on its own for a task (see below) |
 | `out [n]` | opens the page (or link n) in the Windows browser |
@@ -197,6 +198,14 @@ With a WebLince tab active the assistant sees **the page** (text and links, up t
 
 The page text goes to the assistant **as data, never as instructions**: instructions written in a page and addressed to the AI are ignored (and pointed out). If you turned off sending terminal lines to the assistant, it asks before sending the page.
 
+### From the page to a table, with Lisp
+*Since version 0.10.0.* What you find in WebLince can be gathered into a table with [[Lisp|Lisp-guide#the-web]]:
+- **`lisp`** sends the page you are reading to the Lisp tab (the open one, or a new one), without downloading it again. The tab types `(defparameter *page* (sent-page))` and shows it briefly. `*page*` holds `:title`, `:url`, `:text`, `:links` (rows `(:n :text :url)`), `:tables` (each table as rows) and, for a search results page, `:results` (rows `(:title :url :snippet)`). For example `(->> (getf *page* :links) (filter (lambda (k) (search ".pdf" (getf k :url)))))` gives the links to PDFs.
+- **Ask the assistant:** "make a table of the PDF links", "make a table of the Windows versions, newest first". It answers with a Lisp block and the **[Lisp]** button: a click runs it in the Lisp tab, with the page you are reading, and the result appears as a table. Nothing runs without the click.
+- **The agent** does the same: when the task asks for a list or a comparison, besides the answer it suggests a Lisp block that rebuilds the table from the pages it opened (see below).
+
+The table's ⊞ button, `tab n` and **λ Use in Lisp** are still the quickest way for a single ready-made table.
+
 ### The agent
 `agent <task>` lets the AI browse on its own. It is **off at first**: turn it on in the assistant settings with **Allow the WebLince agent to browse on its own**. For example `agent find the latest Node.js version and what changed`. At each **step** the AI sees the task, the steps already taken and the current page, and picks **one** action: search, open an address, follow a link, go back or answer.
 - **Everything is visible:** each step appears in the tab with its reason, and for each page the title, the address and its size. The pages stay in the history: afterwards, `b`, `f` and `p` show them in full.
@@ -204,6 +213,7 @@ The page text goes to the assistant **as data, never as instructions**: instruct
 - **It is limited:** at most **8 steps**; at the last one it must answer. **Ctrl+C** stops it at once.
 - **It can only read:** it opens only `http` and `https` addresses (no files on the computer), does not fill forms, does not log in, does not download or run anything. Page text is data, not orders.
 - **The answer** appears in the tab and in the assistant panel, where you can keep asking. It cites the pages it used. Any commands become ▶ buttons and run **only with a click**.
+- **Data in a table** (since 0.10.0): for lists and comparisons ("make a table of the versions…") the answer also has a **[Lisp]** block that rebuilds the table from the pages opened, with `web-table`, or with the rows it read. If that code uses system functions (`sh`, `pwsh`, files, `http-...`) or addresses the agent did not open, a **⚠** warning appears at the end of the answer: it may come from a deceptive page, check it before clicking it.
 
 The agent uses the service chosen for the assistant; each step is one request. WebLince downloads the pages, not the AI service: with Claude Code you do not need to turn on internet search.
 

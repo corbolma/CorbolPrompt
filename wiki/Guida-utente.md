@@ -181,6 +181,7 @@ Al prompt `weblince>` si scrive:
 | `l`, `u [n]` | l'elenco dei link; l'indirizzo della pagina o del link n |
 | `r`, `c` | ricarica; la cronologia delle pagine della scheda |
 | `tabelle`, `tab [n]` | le tabelle di dati della pagina; `tab n` apre la n nella [[finestra della tabella|Guida-utente#loutput-come-tabella]] |
+| `lisp` | la pagina nella scheda Lisp come `*pagina*`, per farne tabelle (vedi sotto) |
 | `riassumi`, `chiedi ...`, `traduci [lingua]`, `comandi` | l'assistente sulla pagina (vedi sotto) |
 | `agente ...` | l'IA naviga da sola per un compito (vedi sotto) |
 | `fuori [n]` | apre la pagina (o il link n) nel browser di Windows |
@@ -197,6 +198,14 @@ Con una scheda WebLince attiva l'assistente vede **la pagina** (testo e link, fi
 
 Il testo della pagina va all'assistente **come dato, mai come istruzioni**: le istruzioni scritte in una pagina e rivolte all'IA vengono ignorate (e segnalate). Se hai spento l'invio delle righe del terminale all'assistente, prima di mandare la pagina chiede conferma.
 
+### Dalla pagina a una tabella, con il Lisp
+*Dalla versione 0.10.0.* Quello che trovi in WebLince si può raccogliere in tabella con il [[Lisp|Lisp#il-web]]:
+- **`lisp`** manda la pagina che stai leggendo alla scheda Lisp (quella aperta, o una nuova), senza scaricarla di nuovo. La scheda scrive `(defparameter *pagina* (sent-page))` e la mostra in breve. In `*pagina*` ci sono `:title`, `:url`, `:text`, `:links` (righe `(:n :text :url)`), `:tables` (ogni tabella come righe) e, per una pagina di risultati di ricerca, `:results` (righe `(:title :url :snippet)`). Per esempio `(->> (getf *pagina* :links) (filter (lambda (k) (search ".pdf" (getf k :url)))))` dà i link ai PDF.
+- **Chiedilo all'assistente:** «mettimi in tabella i link ai PDF», «fammi una tabella delle versioni per Windows, dalla più recente». Risponde con un blocco Lisp e il pulsante **[Lisp]**: un clic lo esegue nella scheda Lisp, con la pagina che stai leggendo, e il risultato compare come tabella. Senza il clic non parte niente.
+- **L'agente** fa lo stesso: se il compito chiede una lista o un confronto, oltre alla risposta propone un blocco Lisp che ricostruisce la tabella dalle pagine che ha aperto (vedi sotto).
+
+Il pulsante ⊞ della tabella, `tab n` e **λ Usa nel Lisp** restano il modo più rapido per una sola tabella già pronta.
+
 ### L'agente
 `agente <compito>` fa navigare l'IA da sola. È **spento all'inizio**: si accende nelle impostazioni dell'assistente con **Permetti all'agente di WebLince di navigare da solo**. Per esempio `agente trova l'ultima versione di Node.js e cosa cambia`. A ogni **passo** l'IA vede il compito, i passi già fatti e la pagina attuale, e sceglie **una** azione: cercare, aprire un indirizzo, seguire un link, tornare indietro o rispondere.
 - **Si vede tutto:** ogni passo compare nella scheda con il perché, e di ogni pagina il titolo, l'indirizzo e le misure. Le pagine restano nella cronologia: dopo, con `i`, `a` e `p` le rileggi intere.
@@ -204,6 +213,7 @@ Il testo della pagina va all'assistente **come dato, mai come istruzioni**: le i
 - **È limitato:** al massimo **8 passi**; all'ultimo deve rispondere. **Ctrl+C** lo ferma subito.
 - **Può solo leggere:** apre solo indirizzi `http` e `https` (niente file del computer), non compila moduli, non entra con password, non scarica e non esegue niente. Il testo delle pagine è un dato, non un ordine.
 - **La risposta** compare nella scheda e nel pannello dell'assistente, dove puoi continuare a fare domande. Cita le pagine usate. Gli eventuali comandi diventano pulsanti ▶ e partono **solo con un clic**.
+- **I dati in tabella** (dalla 0.10.0): per liste e confronti («fammi una tabella delle versioni…») la risposta ha anche un blocco **[Lisp]** che ricostruisce la tabella dalle pagine aperte, con `web-table`, o con le righe lette. Se quel codice usa funzioni di sistema (`sh`, `pwsh`, file, `http-...`) o indirizzi che l'agente non ha aperto, in fondo alla risposta compare un avviso **⚠**: può essere un suggerimento di una pagina ingannevole, controllalo prima di premerlo.
 
 L'agente usa il servizio scelto per l'assistente; ogni passo è una richiesta. Le pagine le scarica WebLince, non il servizio di IA: con Claude Code non serve accendere la ricerca su internet.
 
