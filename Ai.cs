@@ -754,17 +754,20 @@ namespace CorbolPrompt
             AutoScaleMode = AutoScaleMode.Dpi;
             Font = new Font("Segoe UI", 9f);
             BackColor = Color.White;
-            ClientSize = new Size(480, 470);
+            // due colonne: a sinistra i servizi in rete, a destra l'assistente locale e i permessi (così entra anche negli schermi bassi)
+            const int col2 = 480;
+            ClientSize = new Size(col2 * 2, 470);
 
             var intro = new Label
             {
-                AutoSize = true, MaximumSize = new Size(440, 0), Location = new Point(20, 14), ForeColor = Color.DimGray,
+                AutoSize = true, MaximumSize = new Size(col2 * 2 - 40, 0), Location = new Point(20, 14), ForeColor = Color.DimGray,
                 Text = L.T("L'assistente spiega comandi ed errori e propone comandi da eseguire: li esegui tu, con un clic. All'assistente vanno le tue richieste, la shell e la cartella della scheda, i nomi delle altre schede e, se lo permetti, le ultime righe del terminale (anche delle schede che nomini). Con Claude Code, se lo permetti, può anche cercare su internet.",
                            "The assistant explains commands and errors and suggests commands to run: you run them, with a click. The assistant gets your requests, the shell and folder of the tab, the names of the other tabs and, if you allow it, the last lines of the terminal (also of the tabs you name). With Claude Code, if you allow it, it can also search the internet."),
                 Font = Font
             };
             // le opzioni partono sotto il testo introduttivo, qualunque sia la sua altezza (lingua, righe)
-            int y = intro.Top + intro.GetPreferredSize(new Size(440, 0)).Height + 16;
+            int y = intro.Top + intro.GetPreferredSize(new Size(col2 * 2 - 40, 0)).Height + 16;
+            int yTop = y;
             rCode.Text = L.T("Claude Code (abbonamento Claude, nessuna chiave)", "Claude Code (Claude subscription, no key)");
             rCode.Location = new Point(20, y); rCode.AutoSize = true;
             var lCodeModel = new Label { Text = L.T("Modello:", "Model:"), AutoSize = true, Location = new Point(40, y + 30) };
@@ -806,8 +809,10 @@ namespace CorbolPrompt
             var lM = new Label { Text = L.T("Modello:", "Model:"), AutoSize = true, Location = new Point(40, y + 90) };
             tModel.Location = new Point(140, y + 86); tModel.Width = 200;
             y += 126;
+            int yLeft = y;
+            y = yTop;
 
-            // ---- assistente locale ----
+            // ---- assistente locale (colonna di destra: le coordinate qui sotto sono spostate di col2 alla fine) ----
             rLocal.Text = L.T("Assistente locale sul PC: gratis, i dati non escono", "Local assistant on this PC: free, data stays here");
             rLocal.Location = new Point(20, y); rLocal.AutoSize = true;
             var lLocalNote = new Label
@@ -858,8 +863,13 @@ namespace CorbolPrompt
                            "With “agent <task>” the AI searches and opens pages on its own. The words of the task reach the search engine (DuckDuckGo); before opening each new site it asks you. Pages may hide instructions for the AI: commands still run only with your click."),
                 AutoSize = true, MaximumSize = new Size(420, 0), Location = new Point(38, y + 24), ForeColor = Color.DimGray, Font = Font
             };
-            Controls.AddRange(new Control[] { chAgent, lAgent });
-            ClientSize = new Size(ClientSize.Width, y + 24 + lAgent.GetPreferredSize(new Size(420, 0)).Height + 64);
+            int yRight = y + 24 + lAgent.GetPreferredSize(new Size(420, 0)).Height + 16;
+            foreach (var c in new Control[] { rLocal, lLocalNote, lLm, cLocalModel, chGpu, lLocal, btDownload, bar, lnkRemove, chImage, lImage, chAgent, lAgent })
+                c.Left += col2;
+            int yEnd = Math.Max(yLeft, yRight);
+            var sep = new Label { Location = new Point(col2 - 6, yTop), Size = new Size(1, yEnd - yTop - 20), BackColor = Color.Gainsboro };
+            Controls.AddRange(new Control[] { chAgent, lAgent, sep });
+            ClientSize = new Size(ClientSize.Width, yEnd + 48);
 
             var ok = new Button { Text = "OK", Size = new Size(90, 30), Location = new Point(ClientSize.Width - 200, ClientSize.Height - 44) };
             var cancel = new Button { Text = L.T("Annulla", "Cancel"), Size = new Size(90, 30), Location = new Point(ClientSize.Width - 104, ClientSize.Height - 44), DialogResult = DialogResult.Cancel };
@@ -992,7 +1002,7 @@ namespace CorbolPrompt
             }
             long used = AiDownloader.UsedBytes();
             lnkRemove.Visible = used > 0;
-            lnkRemove.Left = btDownload.Visible ? 160 : 40;
+            lnkRemove.Left = btDownload.Left + (btDownload.Visible ? 120 : 0);
             lnkRemove.Text = L.F("Elimina i file scaricati ({0})", "Delete downloaded files ({0})", AiDownloader.FormatBytes(used));
         }
 
