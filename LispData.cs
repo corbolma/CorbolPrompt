@@ -159,18 +159,21 @@ namespace CorbolPrompt
                 return TableToLisp(p.Tables[n - 1]);
             });
             // (web-page url [:all t]): (:title :url :text :links :tables) in una volta sola
-            Def("web-page", 1, -1, a =>
+            Def("web-page", 1, -1, a => PagePlist(WebLoad(Str(a[0]), Truthy(KeyArg(a, 1, ":all", null))), false));
+            // (sent-page [:brief t]): la pagina mandata con il comando «lisp» di WebLince, come web-page;
+            // :brief t per vederla in breve (testo accorciato, quanti link, tabelle e risultati)
+            Def("sent-page", 0, -1, a =>
             {
-                var p = WebLoad(Str(a[0]), Truthy(KeyArg(a, 1, ":all", null)));
-                return ToList(new List<object> { Intern(":title"), p.Title, Intern(":url"), p.Url, Intern(":text"), p.PlainText,
-                    Intern(":links"), WebLinks(p), Intern(":tables"), ToList(p.Tables.Select(t => TableToLisp(t)).ToList(), null) }, null);
+                var p = SentPageHook != null ? SentPageHook() : null;
+                if (p == null) throw new LispError("sent-page: nessuna pagina; in una scheda WebLince scrivi «lisp»");
+                return PagePlist(p, Truthy(KeyArg(a, 0, ":brief", null)));
             });
             // (web-search "parole"): i risultati di DuckDuckGo, (:title "..." :url "..." :snippet "...")
             Def("web-search", 1, 1, a =>
             {
                 var p = WebRun("https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString(Str(a[0])), false);
                 if (p.Notice != null) throw new LispError("web-search: DuckDuckGo chiede una verifica che si fa solo nel browser");
-                return ToList(p.Results.Select(r => (object)ToList(new List<object> { Intern(":title"), r[0], Intern(":url"), r[1], Intern(":snippet"), r[2] }, null)).ToList(), null);
+                return SearchResults(p);
             });
 
             // ---- righe di dati (il dato va per ultimo, così funziona con ->>) ----
@@ -515,6 +518,8 @@ $r = @($r | ForEach-Object { if ($null -eq $_) { return }; if (__cpRaw $_) { $c 
         // con quel nome), null se non c'è; la tabella mandata con «Usa nel Lisp», null se nessuna
         public Func<int, string, string> OutHook;
         public Func<TableData> SentTableHook;
+        // La pagina mandata con il comando «lisp» di WebLince, null se nessuna
+        public Func<LincePage> SentPageHook;
 
         // Una tabella riconosciuta come dati: una plist per riga, con le chiavi come in ps ("Nome immagine" →
         // :nome-immagine); numeri, dimensioni (in byte) e percentuali → numeri, date e testo → stringhe,
@@ -550,6 +555,29 @@ $r = @($r | ForEach-Object { if ($null -eq $_) { return }; if (__cpRaw $_) { $c 
             if (f.Error != null) throw new LispError("web: " + f.Error + " (" + url + ")");
             if (f.Text == null) throw new LispError("web: " + f.Url + " non è una pagina di testo (" + f.ContentType.Split(';')[0] + ")");
             return f.IsHtml ? LincePage.Render(f.Text, f.Url, 100, whole, false) : LincePage.RenderText(f.Text, f.Url, 100);
+        }
+
+        // (:title :url :text :links :tables), più :results per i risultati di una ricerca.
+        // brief: il testo accorciato e, al posto delle liste, quante sono (per mostrarla senza riempire lo schermo)
+        object PagePlist(LincePage p, bool brief)
+        {
+            string text = p.PlainText;
+            var items = new List<object> { Intern(":title"), p.Title, Intern(":url"), p.Url };
+            if (brief)
+            {
+                items.AddRange(new object[] { Intern(":text"), text.Length > 200 ? text.Substring(0, 200).TrimEnd() + "…" : text,
+                    Intern(":links"), (long)p.Links.Count, Intern(":tables"), (long)p.Tables.Count });
+                if (p.IsSearch) items.AddRange(new object[] { Intern(":results"), (long)p.Results.Count });
+                return ToList(items, null);
+            }
+            items.AddRange(new object[] { Intern(":text"), text, Intern(":links"), WebLinks(p), Intern(":tables"), ToList(p.Tables.Select(t => TableToLisp(t)).ToList(), null) });
+            if (p.IsSearch) items.AddRange(new object[] { Intern(":results"), SearchResults(p) });
+            return ToList(items, null);
+        }
+
+        object SearchResults(LincePage p)
+        {
+            return ToList(p.Results.Select(r => (object)ToList(new List<object> { Intern(":title"), r[0], Intern(":url"), r[1], Intern(":snippet"), r[2] }, null)).ToList(), null);
         }
 
         object WebLinks(LincePage p)

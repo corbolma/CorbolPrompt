@@ -80,6 +80,7 @@ web-page url &key all
 web-search words
 out &optional n &key tab text
 sent-table
+sent-page &key brief
 take n rows
 drop n rows
 sort-by key rows &key desc

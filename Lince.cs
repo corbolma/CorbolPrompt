@@ -174,6 +174,8 @@ namespace CorbolPrompt
         public Action<string, string> AskHook;
         // Dall'app: apre una tabella della pagina nella finestra della tabella (dati, titolo della finestra)
         public Action<TableData, string> TableHook;
+        // Dall'app: «lisp» manda la pagina mostrata alla scheda Lisp
+        public Action<LincePage> LispHook;
 
         // La pagina mostrata per ultima (quella che l'utente sta leggendo), per l'assistente
         volatile LincePage shownPage;
@@ -296,6 +298,7 @@ namespace CorbolPrompt
             { "cls", "clear" }, { "pulisci", "clear" }, { "clear", "clear" },
             { "tabelle", "tables" }, { "tables", "tables" },
             { "tab", "table" }, { "tabella", "table" }, { "table", "table" },
+            { "lisp", "lisp" },
         };
 
         static readonly HashSet<string> SearchWords = new HashSet<string> { "cerca", "search", "s", "?" };
@@ -441,6 +444,7 @@ namespace CorbolPrompt
                 case "history": return ListHistory();
                 case "tables": return ListTables();
                 case "table": return OpenTable(num);
+                case "lisp": return SendToLisp();
                 case "out":
                     {
                         string url;
@@ -552,6 +556,22 @@ namespace CorbolPrompt
             return 0;
         }
 
+        // lisp: la pagina mostrata va alla scheda Lisp, che la legge con (sent-page), senza scaricarla di nuovo
+        int SendToLisp()
+        {
+            var p = shownPage;
+            if (p == null) return NoPage();
+            if (LispHook == null) { Fail(L.T("La scheda Lisp non è disponibile qui.", "The Lisp tab is not available here.")); return 1; }
+            LispHook(p);
+            Dim(L.F("→ pagina nella scheda Lisp come {0}: (getf {0} :links), (getf {0} :tables), (getf {0} :text)",
+                    "→ page in the Lisp tab as {0}: (getf {0} :links), (getf {0} :tables), (getf {0} :text)", PageVar)
+                + (p.IsSearch ? L.F(", (getf {0} :results)", ", (getf {0} :results)", PageVar) : ""));
+            return 0;
+        }
+
+        // Il nome della variabile del Lisp con la pagina mandata dal comando lisp
+        public static string PageVar { get { return L.T("*pagina*", "*page*"); } }
+
         int NoPage()
         {
             Dim(L.T("Nessuna pagina aperta: scrivi un indirizzo o delle parole da cercare.", "No page open: type an address or words to search for."));
@@ -628,7 +648,7 @@ namespace CorbolPrompt
         {
             var p = v.Page;
             string title = p.IsSearch && v.Query != null ? L.F("Ricerca: {0}", "Search: {0}", v.Query) : p.Title.Length > 0 ? p.Title : v.Url;
-            Emit("\x1b]0;Lince · " + title.Replace("\x07", "").Replace("\x1b", "") + "\x07");
+            Emit("\x1b]0;WebLince · " + title.Replace("\x07", "").Replace("\x1b", "") + "\x07");
             long start = CurLine();
             shownPage = p;
             shownQuery = p.IsSearch ? v.Query : null;
@@ -664,7 +684,7 @@ namespace CorbolPrompt
             var p = v.Page;
             var sb = new StringBuilder();
             string title = p.IsSearch && v.Query != null ? L.F("Ricerca: {0}", "Search: {0}", v.Query) : p.Title.Length > 0 ? p.Title : v.Url;
-            Emit("\x1b]0;Lince · " + title.Replace("\x07", "").Replace("\x1b", "") + "\x07");
+            Emit("\x1b]0;WebLince · " + title.Replace("\x07", "").Replace("\x1b", "") + "\x07");
             long start = CurLine();
             sb.Append("\x1b[1m").Append(title).Append("\x1b[0m\n");
             if (!p.IsSearch) sb.Append("\x1b[90m").Append(v.Url).Append("\x1b[0m\n");
@@ -752,6 +772,7 @@ namespace CorbolPrompt
                 new[] { "r", L.T("ricarica la pagina", "reloads the page") },
                 new[] { "c", L.T("cronologia delle pagine di questa scheda", "history of the pages in this tab") },
                 new[] { L.T("tabelle, tab [n]", "tables, tab [n]"), L.T("le tabelle di dati della pagina; tab n apre la n nella finestra della tabella", "the page's data tables; tab n opens table n in the table window") },
+                new[] { "lisp", L.F("la pagina nella scheda Lisp come {0} (testo, link, tabelle, risultati), da filtrare e mettere in tabella", "the page in the Lisp tab as {0} (text, links, tables, results), to filter and turn into a table", PageVar) },
                 new[] { L.T("riassumi", "summary"), L.T("l'assistente riassume la pagina", "the assistant summarizes the page") },
                 new[] { L.T("chiedi …", "ask …"), L.T("una domanda all'assistente sulla pagina", "a question to the assistant about the page") },
                 new[] { L.T("traduci [lingua]", "translate [language]"), L.T("l'assistente traduce la pagina (nella tua lingua, se non ne scrivi una)", "the assistant translates the page (into your language, unless you name one)") },

@@ -178,6 +178,14 @@ namespace CorbolPrompt
             Check("modulo dei successivi", p.NextForm != null ? string.Join("&", p.NextForm.Select(kv => kv.Key + "=" + kv.Value)) : null, "q=gci&s=10&dc=11");
             var none = LincePage.Render("<body><div class=\"no-results\">No results.</div></body>", "https://html.duckduckgo.com/html/?q=zzz", 60, false);
             Check("nessun risultato", none.PlainText, "No results.");
+
+            // una pagina di risultati mandata al Lisp: anche :results
+            var lisp = new Interp();
+            lisp.Out = x => { };
+            lisp.SentPageHook = () => p;
+            Func<string, string> ev = src => { try { return Printer.Print(lisp.EvalString(src), true); } catch (Exception ex) { return "ERRORE " + ex.Message; } };
+            Check("sent-page di una ricerca: :results", ev("(getf (sent-page) :results)"), "((:title \"Get-ChildItem\" :url \"https://learn.microsoft.com/ps/gci\" :snippet \"Gets the items in a folder.\"))");
+            Check("sent-page :brief di una ricerca", ev("(getf (sent-page :brief t) :results)"), "1");
         }
 
         // Un servizio di IA finto: risponde con le risposte date, una per chiamata, e tiene le richieste
@@ -429,7 +437,7 @@ namespace CorbolPrompt
                 };
                 string a = run(Path.Combine(dir, "a.html"));
                 Check("pagina aperta", a.Contains("Pagina A") && a.Contains("Benvenuti") && a.Contains("pagina B[1]"), true);
-                Check("titolo della scheda", term.Title, "Lince · Pagina A");
+                Check("titolo della scheda", term.Title, "WebLince · Pagina A");
                 Check("vista all'inizio della pagina", shownLine >= 0, true);
                 long lineA = shownLine;
                 string b = run("1");
@@ -441,7 +449,8 @@ namespace CorbolPrompt
                 Check("elenco dei link", run("l").Contains("[1] pagina A"), true);
                 Check("link che non c'è", run("99").Contains("There is no link 99: this page has links 1 to 1."), true);
                 Check("indirizzo", run("u").Contains("b.html"), true);
-                Check("aiuto", run("aiuto").Contains("Lince, the text browser"), true);
+                Check("aiuto", run("aiuto").Contains("WebLince, the text browser"), true);
+                Check("aiuto: lisp", run("aiuto").Contains("the page in the Lisp tab as *page*"), true);
                 Check("nessuna pagina dopo", run("a").Contains("There are no later pages."), true);
                 Check("cronologia", run("c").Contains("▶ Pagina B"), true);
                 Check("file che non c'è", run("file:///" + dir.Replace('\\', '/') + "/zzz.html").Contains("file not found"), true);
@@ -479,6 +488,24 @@ namespace CorbolPrompt
                 Check("tab senza numero con più tabelle: elenco", run("tab").Contains("⊞ 2") && opened.Count == 0, true);
                 Check("tab 2", run("tab 2").Contains("table 2 opened") && opened.LastOrDefault() == "Tabelle · table 2|1", true);
                 Check("tab 5", run("tab 5").Contains("There is no table 5: this page has tables 1 to 2."), true);
+
+                // 0.10.0, fase 1: «lisp» manda la pagina mostrata alla scheda Lisp, senza scaricarla di nuovo
+                LincePage sent = null;
+                Check("lisp senza la scheda Lisp", run("lisp").Contains("The Lisp tab is not available here."), true);
+                s.LispHook = p => sent = p;
+                string ls = run("lisp");
+                Check("lisp: pagina mandata", sent != null && sent.Title == "Tabelle", true);
+                Check("lisp: suggerimento", ls.Contains("→ page in the Lisp tab as *page*: (getf *page* :links), (getf *page* :tables)") && !ls.Contains(":results"), true);
+                Check("lisp da solo è un comando, non una ricerca", LinceSession.Classify("lisp"), "cmd:lisp");
+                var lisp = new Interp();
+                lisp.Out = x => { };
+                Func<string, string> ev = src => { try { return Printer.Print(lisp.EvalString(src), true); } catch (Exception ex) { return "ERRORE " + ex.Message; } };
+                Check("sent-page senza pagina", ev("(sent-page)"), "ERRORE sent-page: nessuna pagina; in una scheda WebLince scrivi «lisp»");
+                lisp.SentPageHook = () => sent;
+                Check("sent-page: titolo", ev("(getf (sent-page) :title)"), "\"Tabelle\"");
+                Check("sent-page: tabelle", ev("(getf (sent-page) :tables)"), "(((:a 1 :b 2)) ((:x \"x\" :y \"y\")))");
+                Check("sent-page: niente :results se non è una ricerca", ev("(getf (sent-page) :results :nessuno)"), ":nessuno");
+                Check("sent-page :brief", ev("(sent-page :brief t)").StartsWith("(:title \"Tabelle\" :url \"file:///") && ev("(sent-page :brief t)").EndsWith(":links 0 :tables 2)"), true);
                 s.Close();
             }
             finally { try { Directory.Delete(dir, true); } catch { } }

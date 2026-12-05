@@ -871,6 +871,20 @@ namespace CorbolPrompt
         }
 
         volatile TableData sentTable;   // l'ultima tabella mandata con «Usa nel Lisp»: la legge (sent-table)
+        volatile LincePage sentPage;    // l'ultima pagina mandata con «lisp» da WebLince: la legge (sent-page)
+
+        // WebLince, comando lisp: la pagina in *pagina* nella scheda Lisp (la prima aperta, o una nuova), mostrata in breve
+        void SendPageToLisp(TermTab from, LincePage p)
+        {
+            sentPage = p;
+            var target = Tabs.FirstOrDefault(x => x.Shell.IsLisp && !x.Exited) ?? NewTab(ShellInfo.Find("lisp"), from != null && Tabs.Contains(from) ? from.Cwd : null);
+            if (target.Exited) Restart(target);
+            Activate(target);
+            Activate();
+            string v = LinceSession.PageVar;
+            target.View.SendInput("(defparameter " + v + " (sent-page)) (sent-page :brief t)\r");
+            target.View.Focus();
+        }
 
         // «λ Usa nel Lisp»: la tabella va in una scheda Lisp (quella aperta o una nuova), in *tabella*
         void SendTableToLisp(TermTab from, TableData t)
@@ -1042,6 +1056,8 @@ namespace CorbolPrompt
                 lince.AskHook = (what, arg) => { try { BeginInvoke((Action)(() => AskAboutPage(tab, what, arg))); } catch { } };
                 // tab n: la tabella della pagina nella finestra della tabella
                 lince.TableHook = (data, title) => { try { BeginInvoke((Action)(() => ShowTableData(tab, data, title))); } catch { } };
+                // lisp: la pagina mostrata va alla scheda Lisp come *pagina*
+                lince.LispHook = p => { try { BeginInvoke((Action)(() => SendPageToLisp(tab, p))); } catch { } };
                 // agente: la risposta finale nella conversazione della scheda, con i comandi da eseguire con un clic
                 lince.AgentDoneHook = (task, answer) => { try { BeginInvoke((Action)(() => ShowAgentAnswer(tab, task, answer))); } catch { } };
                 // agente: ogni sito nuovo lo apre solo se l'utente dice sì (l'agente aspetta la risposta)
@@ -1057,6 +1073,7 @@ namespace CorbolPrompt
                 // (out) legge gli output dei comandi delle altre schede; (sent-table) la tabella di «Usa nel Lisp»
                 lisp.Interp.OutHook = (n, name) => (string)Invoke(new Func<string>(() => CommandOutputFor(n, name)));
                 lisp.Interp.SentTableHook = () => sentTable;
+                lisp.Interp.SentPageHook = () => sentPage;
             }
             s.Output += text =>
             {
