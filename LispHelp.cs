@@ -72,6 +72,12 @@ json-encode data &key pretty
 read-json file
 ps command &key depth all
 parse-table text
+web-text url &key all
+web-links url
+web-tables url
+web-table url &optional n
+web-page url &key all
+web-search words
 out &optional n &key tab text
 sent-table
 take n rows

@@ -1,7 +1,8 @@
 @echo off
 rem Compila ed esegue i test di Lince, il browser testuale (tests\LinceTests.cs), insieme ai sorgenti dell'app.
 rem Il test non entra in CorbolPrompt.exe. Lanciarlo dopo ogni modifica a Lince.cs o LinceHtml.cs e prima di ogni versione.
-rem "test-lince.bat mostra pagina.html [larghezza] [tutto] [indirizzo]" stampa come Lince disegna un file HTML.
+rem "test-lince.bat mostra pagina.html [larghezza] [tutto] [indirizzo]" stampa come Lince disegna un file HTML;
+rem "test-lince.bat lisp \"(web-table ...)\"" valuta un'espressione Lisp; "test-lince.bat rete" prova anche in rete.
 setlocal
 set CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe
 if not exist "%CSC%" set CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe

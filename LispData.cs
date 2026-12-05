@@ -6,8 +6,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Net;
 using System.Numerics;
 using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace CorbolPrompt
 {
@@ -137,6 +140,37 @@ namespace CorbolPrompt
                 var t = SentTableHook != null ? SentTableHook() : null;
                 if (t == null) throw new LispError("sent-table: nessuna tabella; apri l'output di un comando come tabella (⊞) e premi «Usa nel Lisp»");
                 return TableToLisp(t);
+            });
+
+            // ---- pagine web come dati (il lettore di Lince, il browser testuale) ----
+            // (web-text url [:all t]): il testo della pagina, solo il contenuto principale (con :all t tutta)
+            Def("web-text", 1, -1, a => WebLoad(Str(a[0]), Truthy(KeyArg(a, 1, ":all", null))).PlainText);
+            // (web-links url): una plist per link, (:n 1 :text "..." :url "...")
+            Def("web-links", 1, 1, a => WebLinks(WebLoad(Str(a[0]), true)));
+            // (web-tables url): le tabelle di dati della pagina, ognuna come righe (plist) come parse-table
+            Def("web-tables", 1, 1, a => ToList(WebLoad(Str(a[0]), true).Tables.Select(t => TableToLisp(t)).ToList(), null));
+            // (web-table url [n]): la tabella n (1 = la prima) come righe
+            Def("web-table", 1, 2, a =>
+            {
+                int n = a.Length > 1 ? Num.ToInt(a[1]) : 1;
+                var p = WebLoad(Str(a[0]), true);
+                if (p.Tables.Count == 0) throw new LispError("web-table: la pagina non ha tabelle di dati (" + p.Url + ")");
+                if (n < 1 || n > p.Tables.Count) throw new LispError("web-table: non c'è la tabella " + n + ", la pagina ne ha da 1 a " + p.Tables.Count);
+                return TableToLisp(p.Tables[n - 1]);
+            });
+            // (web-page url [:all t]): (:title :url :text :links :tables) in una volta sola
+            Def("web-page", 1, -1, a =>
+            {
+                var p = WebLoad(Str(a[0]), Truthy(KeyArg(a, 1, ":all", null)));
+                return ToList(new List<object> { Intern(":title"), p.Title, Intern(":url"), p.Url, Intern(":text"), p.PlainText,
+                    Intern(":links"), WebLinks(p), Intern(":tables"), ToList(p.Tables.Select(t => TableToLisp(t)).ToList(), null) }, null);
+            });
+            // (web-search "parole"): i risultati di DuckDuckGo, (:title "..." :url "..." :snippet "...")
+            Def("web-search", 1, 1, a =>
+            {
+                var p = WebRun("https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString(Str(a[0])), false);
+                if (p.Notice != null) throw new LispError("web-search: DuckDuckGo chiede una verifica che si fa solo nel browser");
+                return ToList(p.Results.Select(r => (object)ToList(new List<object> { Intern(":title"), r[0], Intern(":url"), r[1], Intern(":snippet"), r[2] }, null)).ToList(), null);
             });
 
             // ---- righe di dati (il dato va per ultimo, così funziona con ->>) ----
@@ -485,6 +519,44 @@ $r = @($r | ForEach-Object { if ($null -eq $_) { return }; if (__cpRaw $_) { $c 
         // Una tabella riconosciuta come dati: una plist per riga, con le chiavi come in ps ("Nome immagine" →
         // :nome-immagine); numeri, dimensioni (in byte) e percentuali → numeri, date e testo → stringhe,
         // celle vuote → nil. Il testo senza colonne diventa una lista di righe (stringhe).
+        // ---------- pagine web (web-text, web-tables...) ----------
+
+        readonly CookieContainer webCookies = new CookieContainer();
+
+        // Un indirizzo come lo scriverebbe l'utente in Lince: con o senza https://, o un file .html
+        LincePage WebLoad(string input, bool whole)
+        {
+            string url = input.Trim();
+            if (!Regex.IsMatch(url, @"^(https?|file)://", RegexOptions.IgnoreCase))
+                url = Regex.IsMatch(url, @"^[a-zA-Z]:[\\/]|^\.{0,2}[\\/]") || System.IO.File.Exists(FullPath(url)) ? new Uri(FullPath(url)).AbsoluteUri : "https://" + url;
+            return WebRun(url, whole);
+        }
+
+        // Scarica e legge la pagina in un altro thread, così Ctrl+C la interrompe
+        LincePage WebRun(string url, bool whole)
+        {
+            LinceFetch f = null;
+            HttpWebRequest req = null;
+            var lk = new object();
+            var th = new Thread(() => { f = LinceFetch.Get(url, null, webCookies, r => { lock (lk) req = r; }); }) { IsBackground = true };
+            th.Start();
+            while (!th.Join(100))
+                if (Interrupt)
+                {
+                    lock (lk) if (req != null) try { req.Abort(); } catch { }
+                    th.Join(2000);
+                    throw new LispInterrupted();
+                }
+            if (f.Error != null) throw new LispError("web: " + f.Error + " (" + url + ")");
+            if (f.Text == null) throw new LispError("web: " + f.Url + " non è una pagina di testo (" + f.ContentType.Split(';')[0] + ")");
+            return f.IsHtml ? LincePage.Render(f.Text, f.Url, 100, whole, false) : LincePage.RenderText(f.Text, f.Url, 100);
+        }
+
+        object WebLinks(LincePage p)
+        {
+            return ToList(p.Links.Select(k => (object)ToList(new List<object> { Intern(":n"), (long)k.N, Intern(":text"), k.Text, Intern(":url"), k.Url }, null)).ToList(), null);
+        }
+
         public object TableToLisp(TableData t)
         {
             if (t.Format == "lines") return ToList(t.Rows.Select(r => (object)r[0]).ToList(), null);

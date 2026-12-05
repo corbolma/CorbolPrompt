@@ -283,6 +283,9 @@ namespace CorbolPrompt
     {
         public string Url = "", Title = "";
         public readonly List<LinceLink> Links = new List<LinceLink>();
+        public readonly List<TableData> Tables = new List<TableData>();     // le tabelle di dati, per la finestra della tabella e il Lisp
+        public readonly List<string> TableNames = new List<string>();       // didascalia, titolo o intestazioni di ognuna
+        public readonly List<string[]> Results = new List<string[]>();      // risultati della ricerca: titolo, indirizzo, estratto
         public readonly List<string> Lines = new List<string>();   // con i colori ANSI
         public bool Trimmed;           // mostrato solo il contenuto principale
         public bool IsSearch;          // risultati di DuckDuckGo
@@ -292,7 +295,8 @@ namespace CorbolPrompt
         // Il testo senza i colori (per i test e per copiare)
         public string PlainText { get { return string.Join("\n", Lines.Select(Ansi.Strip)); } }
 
-        public static LincePage Render(string html, string url, int width, bool whole)
+        // numbers: false = senza i [n] nel testo (i link restano in Links); per il Lisp
+        public static LincePage Render(string html, string url, int width, bool whole, bool numbers = true)
         {
             var doc = HtmlDoc.Parse(html);
             var page = new LincePage { Url = url };
@@ -303,7 +307,7 @@ namespace CorbolPrompt
             var b = doc.Find("base");
             if (b != null && !string.IsNullOrEmpty(b.Get("href")) && baseUri != null) try { baseUri = new Uri(baseUri, b.Get("href")); } catch { }
 
-            var r = new Renderer(page, baseUri, Math.Max(20, width));
+            var r = new Renderer(page, baseUri, Math.Max(20, width)) { NoNumbers = !numbers };
             if (IsDuckDuckGo(url) && RenderSearch(doc, page, r)) { r.Finish(); return page; }
 
             HNode start = doc.Find("body") ?? doc;
@@ -381,6 +385,7 @@ namespace CorbolPrompt
                 try { var u = new Uri(href); shownUrl = u.Host + (u.PathAndQuery.Length > 1 ? Uri.UnescapeDataString(u.PathAndQuery) : ""); } catch { }
                 r.DimLine(shownUrl);
                 if (snip != null) r.Paragraph(snip.InnerText());
+                page.Results.Add(new[] { title, href, snip != null ? snip.InnerText() : "" });
                 r.BlankLine();
                 shown++;
             }
@@ -444,6 +449,7 @@ namespace CorbolPrompt
         readonly Uri baseUri;
         readonly int width;
         public bool SkipChrome;       // salta nav, aside, footer, header fuori dagli articoli, moduli di ricerca...
+        public bool NoNumbers;        // senza i numeri dei link (il testo delle celle per i dati)
         public bool SkippedChrome;
 
         // stile del testo in linea
@@ -652,7 +658,7 @@ namespace CorbolPrompt
 
         void Num(int n)
         {
-            if (n <= 0) return;
+            if (n <= 0 || NoNumbers) return;
             var st = new Style { Color = NumColor };
             // il numero resta attaccato alla parola prima
             string s = "[" + n + "]";
@@ -768,7 +774,11 @@ namespace CorbolPrompt
                 case "s": case "del": case "strike": Inline(n, s => s.Dim = true); return;
                 case "code": case "kbd": case "samp": case "tt": Inline(n, s => s.Color = CodeColor); return;
                 case "mark": Inline(n, s => s.Color = "30;43"); return;
-                case "small": case "sub": case "sup": Inline(n, null); return;
+                case "sup":
+                    // nei dati delle celle le note [1] non servono
+                    if (NoNumbers && Regex.IsMatch(n.InnerText(), @"^\[[\w\s]{1,6}\]$")) return;
+                    Inline(n, null); return;
+                case "small": case "sub": Inline(n, null); return;
                 case "q": Text("“"); Inline(n, null); Text("”"); return;
                 case "h1": case "h2": case "h3": case "h4": case "h5": case "h6": Heading(n); return;
                 case "p": Margin(1); Block(n); Margin(1); return;
@@ -803,6 +813,7 @@ namespace CorbolPrompt
         {
             string href = n.Get("href");
             string text = n.InnerText();
+            if (text.Length == 0 && NoNumbers) return;   // nei dati delle celle le icone con link non servono
             if (text.Length == 0)
             {
                 // link senza testo: l'immagine dentro (alt) o il titolo
@@ -944,34 +955,92 @@ namespace CorbolPrompt
             if (caption != null) Node(caption);
             // ogni cella come una riga di testo colorato; le righe con una sola cella piena (titoli di sezione) a parte
             var grid = new List<List<string>>();
+            var plain = new List<List<string>>();   // lo stesso senza colori e numeri dei link: i dati della tabella
             var isHead = new List<bool>();
             var labeled = new List<bool>();   // la prima cella è un <th>: etichetta della riga
+            // celle che occupano più righe (rowspan): colonna → (righe che restano, testo, testo semplice)
+            var carry = new Dictionary<int, Tuple<int, string, string>>();
+            var carried = new List<bool>();   // la riga ha celle che scendono da sopra
             for (int i = 0; i < cells.Count; i++)
             {
+                bool got = false;
                 var row = new List<string>();
+                var prow = new List<string>();
+                bool headRow = cells[i].All(c => c.Tag == "th") || (cells[i][0].Parent.Parent != null && cells[i][0].Parent.Parent.Tag == "thead");
+                Action<int> fill = upTo =>
+                {
+                    // le celle delle righe sopra che scendono fin qui
+                    while (row.Count < upTo || carry.ContainsKey(row.Count))
+                    {
+                        Tuple<int, string, string> t;
+                        if (!carry.TryGetValue(row.Count, out t)) { if (row.Count >= upTo) break; row.Add(""); prow.Add(""); continue; }
+                        row.Add(t.Item2); prow.Add(t.Item3);
+                        got = true;
+                        if (t.Item1 <= 1) carry.Remove(row.Count - 1); else carry[row.Count - 1] = Tuple.Create(t.Item1 - 1, t.Item2, t.Item3);
+                    }
+                };
                 foreach (var c in cells[i])
                 {
-                    string txt = CellText(c);
+                    fill(0);
+                    string txt = CellText(c), pl = CellPlain(c);
                     // celle uguali di fila (versioni per schermi piccoli e grandi): una sola
-                    if (txt.Length > 0 && row.LastOrDefault(x => x.Length > 0) == txt) txt = "";
-                    row.Add(txt);
-                    int span;
-                    if (int.TryParse(c.Get("colspan"), out span)) for (int s = 1; s < Math.Min(span, 20); s++) row.Add("");
+                    if (txt.Length > 0 && row.LastOrDefault(x => x.Length > 0) == txt) { txt = ""; pl = ""; }
+                    int span, rs;
+                    if (!int.TryParse(c.Get("colspan"), out span) || span < 1) span = 1;
+                    if (!int.TryParse(c.Get("rowspan"), out rs) || rs < 1) rs = 1;
+                    for (int k = 0; k < Math.Min(span, 20); k++)
+                    {
+                        // nelle intestazioni il nome vale per tutte le colonne che copre
+                        string tx = k == 0 || headRow ? txt : "", px = k == 0 || headRow ? pl : "";
+                        // a schermo la cella non si ripete nelle righe sotto (come in Lynx); nei dati sì
+                        if (rs > 1) carry[row.Count] = Tuple.Create(Math.Min(rs, 1000) - 1, headRow ? tx : "", px);
+                        row.Add(tx); prow.Add(px);
+                    }
                 }
+                fill(carry.Count > 0 ? carry.Keys.Max() + 1 : 0);
                 grid.Add(row);
-                isHead.Add(cells[i].All(c => c.Tag == "th") || (cells[i][0].Parent.Parent != null && cells[i][0].Parent.Parent.Tag == "thead"));
+                plain.Add(prow);
+                isHead.Add(headRow);
+                carried.Add(got);
                 labeled.Add(cells[i][0].Tag == "th" && cells[i].Count > 1 && cells[i].Any(c => c.Tag == "td"));
+            }
+            // intestazione su più righe («Ultima versione» sopra «Numero» e «Data»): una riga sola
+            for (int h = 0; h + 1 < grid.Count && isHead[h] && !labeled[h] && cells[h].Count > 1; )
+            {
+                if (!(isHead[h + 1] && !labeled[h + 1] && h + 2 < grid.Count)) break;
+                int n2 = Math.Max(grid[h].Count, grid[h + 1].Count);
+                for (int c = 0; c < n2; c++)
+                {
+                    string a1 = c < grid[h].Count ? grid[h][c] : "", a2 = c < grid[h + 1].Count ? grid[h + 1][c] : "";
+                    string p1 = c < plain[h].Count ? plain[h][c] : "", p2 = c < plain[h + 1].Count ? plain[h + 1][c] : "";
+                    if (c >= grid[h].Count) { grid[h].Add(""); plain[h].Add(""); }
+                    if (p2.Length > 0 && p2 != p1) { grid[h][c] = (a1 + " " + a2).Trim(); plain[h][c] = (p1 + " " + p2).Trim(); }
+                }
+                grid.RemoveAt(h + 1); plain.RemoveAt(h + 1); isHead.RemoveAt(h + 1); labeled.RemoveAt(h + 1); cells.RemoveAt(h + 1); carried.RemoveAt(h + 1);
             }
             int cols = grid.Max(r => r.Count);
             foreach (var r in grid) while (r.Count < cols) r.Add("");
+            foreach (var r in plain) while (r.Count < cols) r.Add("");
             // colonne vuote in tutte le righe (celle unite, celle doppie tolte): via
             for (int c = cols - 1; c >= 0 && cols > 1; c--)
-                if (grid.All(r => Ansi.Strip(r[c]).Trim().Length == 0)) { foreach (var r in grid) r.RemoveAt(c); cols--; }
+                if (grid.All(r => Ansi.Strip(r[c]).Trim().Length == 0)) { foreach (var r in grid) r.RemoveAt(c); foreach (var r in plain) r.RemoveAt(c); cols--; }
             Func<List<string>, int> filled = r => r.Count(x => Ansi.Strip(x).Trim().Length > 0);
-            var title = Enumerable.Range(0, grid.Count).Select(i => cols > 1 && cells[i].Count == 1 && filled(grid[i]) <= 1).ToList();
+            var title = Enumerable.Range(0, grid.Count).Select(i => cols > 1 && cells[i].Count == 1 && !carried[i]).ToList();
             int first = title.IndexOf(false);
             bool hasHead = first >= 0 && isHead[first] && !labeled[first] && grid.Count > first + 1;
             var data = Enumerable.Range(0, grid.Count).Where(i => !title[i]).ToList();
+            // i dati: le righe senza i titoli e senza l'intestazione, che dà i nomi delle colonne
+            var dataRows = data.Where(i => !(hasHead && i == first)).ToList();
+            int tableNo = 0;
+            if (dataRows.Count > 0)
+            {
+                page.Tables.Add(TableParse.FromCells(hasHead ? plain[first] : new List<string>(), dataRows.Select(i => plain[i].ToArray()).ToList(), "html"));
+                string name = caption != null ? caption.InnerText() : "";
+                if (name.Length == 0 && title.Count > 0 && title[0]) name = Ansi.Strip(grid[0].FirstOrDefault(x => Ansi.Strip(x).Trim().Length > 0) ?? "").Trim();
+                if (name.Length == 0 && hasHead) name = string.Join(" · ", plain[first].Where(x => x.Trim().Length > 0));
+                page.TableNames.Add(name.Length > 70 ? name.Substring(0, 69) + "…" : name);
+                tableNo = page.Tables.Count;
+            }
             var w = new int[cols];
             for (int c = 0; c < cols; c++) w[c] = data.Count == 0 ? 0 : data.Max(i => Ansi.Len(grid[i][c]));
             int total = w.Sum() + 2 * (cols - 1) + Ansi.Len(indent);
@@ -1027,6 +1096,13 @@ namespace CorbolPrompt
                     firstRow = false;
                 }
             }
+            // sotto le tabelle con almeno 3 righe: come aprirla nella finestra della tabella
+            if (tableNo > 0 && dataRows.Count >= 3)
+            {
+                Flush();
+                pendingBlank = 0;
+                page.Lines.Add(indent + "\x1b[2m⊞ " + L.F("tabella {0}, {1} righe: «tab {0}» la apre nella finestra della tabella", "table {0}, {1} rows: “tab {0}” opens it in the table window", tableNo, dataRows.Count) + Ansi.Reset);
+            }
             Margin(1);
         }
 
@@ -1066,6 +1142,16 @@ namespace CorbolPrompt
             r.Finish();
             foreach (var l in sub.Links.Skip(page.Links.Count).ToList()) page.Links.Add(l);
             return string.Join(" ", sub.Lines.Select(l => l.Trim()).Where(l => Ansi.Strip(l).Length > 0));
+        }
+
+        // Il testo di una cella senza colori né numeri dei link, su una riga sola
+        string CellPlain(HNode cell)
+        {
+            var sub = new LincePage { Url = page.Url };
+            var r = new Renderer(sub, baseUri, 100000) { SkipChrome = SkipChrome, NoNumbers = true };
+            r.Block(cell);
+            r.Finish();
+            return HtmlDoc.Collapse(string.Join(" ", sub.Lines.Select(Ansi.Strip)));
         }
 
         // Aggiunge testo già colorato, spezzandolo sugli spazi (i colori di ogni parola restano)

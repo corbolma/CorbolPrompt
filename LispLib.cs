@@ -1437,6 +1437,7 @@ Sistema:
   (sh ""dir"")  esegue con cmd e mostra l'output     (pwsh ""Get-Date"")  con PowerShell
   (run ""git status"")  restituisce l'output come stringa    (run-lines ""..."") come lista di righe
   (cd ""..""), (pwd), (ls), (read-file ""f.txt""), (write-file ""f.txt"" ""testo""), (load ""script.lisp"")
+Web (il lettore di Lince): (web-text ""it.wikipedia.org/wiki/Lynx"") il testo, (web-table url 1) una tabella come righe, (web-links url), (web-search ""parole"")
 Altro: (apropos ""str"") cerca funzioni, (time (forma)), (clear), (exit).
 Tasti: frecce su/giù = cronologia, Tab = completa, → = accetta il suggerimento grigio, Ctrl+C = interrompe, Ctrl+L = pulisce lo schermo.
 Mentre scrivi, sotto la riga compaiono gli argomenti della funzione; quello che stai scrivendo è in chiaro.
@@ -1450,6 +1451,7 @@ System:
   (sh ""dir"")  runs with cmd and shows the output   (pwsh ""Get-Date"")  with PowerShell
   (run ""git status"")  returns the output as a string    (run-lines ""..."") as a list of lines
   (cd ""..""), (pwd), (ls), (read-file ""f.txt""), (write-file ""f.txt"" ""text""), (load ""script.lisp"")
+Web (Lince's reader): (web-text ""en.wikipedia.org/wiki/Lynx"") the text, (web-table url 1) a table as rows, (web-links url), (web-search ""words"")
 More: (apropos ""str"") finds functions, (time (form)), (clear), (exit).
 Keys: up/down arrows = history, Tab = complete, → = accept the grey suggestion, Ctrl+C = interrupt, Ctrl+L = clear the screen.
 While you type, the function's arguments appear below the line; the one you are typing is highlighted.

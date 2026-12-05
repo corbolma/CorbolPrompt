@@ -93,6 +93,17 @@ namespace CorbolPrompt
             return r;
         }
 
+        // Una tabella già divisa in celle (le tabelle HTML di Lince): colonne messe a posto e tipi capiti come per il testo
+        public static TableData FromCells(List<string> columns, List<string[]> rows, string format)
+        {
+            var t = new TableData { Format = format };
+            t.Columns.AddRange(columns);
+            t.Rows.AddRange(rows.Take(MaxRows));
+            Normalize(t);
+            Infer(t);
+            return t;
+        }
+
         // ogni riga con tante celle quante le colonne; nomi di colonna non vuoti e diversi tra loro
         static void Normalize(TableData t)
         {

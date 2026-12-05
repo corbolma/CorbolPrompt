@@ -172,6 +172,8 @@ namespace CorbolPrompt
         public Action<int> ScrollPage;
         // Dall'app: chiede all'assistente della pagina mostrata ("summary", "ask", "translate", "commands"; argomento o null)
         public Action<string, string> AskHook;
+        // Dall'app: apre una tabella della pagina nella finestra della tabella (dati, titolo della finestra)
+        public Action<TableData, string> TableHook;
 
         // La pagina mostrata per ultima (quella che l'utente sta leggendo), per l'assistente
         volatile LincePage shownPage;
@@ -292,6 +294,8 @@ namespace CorbolPrompt
             { "h", "help" }, { "?", "help" }, { "aiuto", "help" }, { "help", "help" },
             { "q", "exit" }, { "esci", "exit" }, { "exit", "exit" }, { "quit", "exit" },
             { "cls", "clear" }, { "pulisci", "clear" }, { "clear", "clear" },
+            { "tabelle", "tables" }, { "tables", "tables" },
+            { "tab", "table" }, { "tabella", "table" }, { "table", "table" },
         };
 
         static readonly HashSet<string> SearchWords = new HashSet<string> { "cerca", "search", "s", "?" };
@@ -433,6 +437,8 @@ namespace CorbolPrompt
                         return 0;
                     }
                 case "history": return ListHistory();
+                case "tables": return ListTables();
+                case "table": return OpenTable(num);
                 case "out":
                     {
                         string url;
@@ -501,6 +507,47 @@ namespace CorbolPrompt
                 }
             }
             return sb.ToString();
+        }
+
+        int ListTables()
+        {
+            var p = shownPage;
+            if (p == null) return NoPage();
+            if (p.Tables.Count == 0) { Dim(L.T("Questa pagina non ha tabelle di dati.", "This page has no data tables.")); return 0; }
+            var sb = new StringBuilder();
+            for (int i = 0; i < p.Tables.Count; i++)
+            {
+                var t = p.Tables[i];
+                sb.Append("\x1b[33m⊞ ").Append(i + 1).Append("\x1b[0m  ").Append(p.TableNames[i].Length > 0 ? p.TableNames[i] : L.T("(senza titolo)", "(untitled)"))
+                  .Append("  \x1b[90m").Append(L.F("{0} righe × {1} colonne", "{0} rows × {1} columns", t.Count, t.Columns.Count)).Append("\x1b[0m\n");
+            }
+            sb.Append("\x1b[90m").Append(L.T("«tab n» apre la tabella n nella finestra della tabella (ordina, filtra, grafico, Lisp).", "“tab n” opens table n in the table window (sort, filter, chart, Lisp).")).Append("\x1b[0m\n");
+            Emit(sb.ToString());
+            return 0;
+        }
+
+        int OpenTable(string num)
+        {
+            var p = shownPage;
+            if (p == null) return NoPage();
+            if (p.Tables.Count == 0) { Dim(L.T("Questa pagina non ha tabelle di dati.", "This page has no data tables.")); return 1; }
+            int n;
+            if (num == null)
+            {
+                if (p.Tables.Count > 1) return ListTables();
+                n = 1;
+            }
+            else n = int.Parse(num);
+            if (n < 1 || n > p.Tables.Count)
+            {
+                Fail(L.F("Non c'è la tabella {0}: questa pagina ne ha da 1 a {1}.", "There is no table {0}: this page has tables 1 to {1}.", n, p.Tables.Count));
+                return 1;
+            }
+            if (TableHook == null) { Fail(L.T("La finestra della tabella non è disponibile qui.", "The table window is not available here.")); return 1; }
+            string title = (p.Title.Length > 0 ? p.Title : p.Url) + " · " + L.F("tabella {0}", "table {0}", n);
+            TableHook(p.Tables[n - 1], title);
+            Dim(L.F("→ tabella {0} aperta nella finestra della tabella.", "→ table {0} opened in the table window.", n));
+            return 0;
         }
 
         int NoPage()
@@ -603,6 +650,7 @@ namespace CorbolPrompt
             if (p.Notice != null) sb.Append("\n\x1b[33m").Append(p.Notice).Append("\x1b[0m\n");
             var tips = new List<string>();
             if (p.Links.Count > 0) tips.Add(L.F("{0} link: scrivi il numero per aprirne uno", "{0} links: type a number to open one", p.Links.Count));
+            if (p.Tables.Count > 0) tips.Add(p.Tables.Count == 1 ? L.T("«tab» apre la tabella", "“tab” opens the table") : L.F("{0} tabelle: «tabelle» le elenca", "{0} tables: “tables” lists them", p.Tables.Count));
             if (p.IsSearch && p.NextForm != null) tips.Add(L.T("«+» per altri risultati", "“+” for more results"));
             if (p.Trimmed) tips.Add(L.T("solo il contenuto principale: «t» per la pagina intera", "main content only: “t” for the whole page"));
             if (at > 0 || (visits.Count > 0 && !visits.Contains(v))) tips.Add(L.T("«i» indietro", "“b” back"));
@@ -678,6 +726,7 @@ namespace CorbolPrompt
                 new[] { "u [n]", L.T("indirizzo della pagina (o del link n)", "address of the page (or of link n)") },
                 new[] { "r", L.T("ricarica la pagina", "reloads the page") },
                 new[] { "c", L.T("cronologia delle pagine di questa scheda", "history of the pages in this tab") },
+                new[] { L.T("tabelle, tab [n]", "tables, tab [n]"), L.T("le tabelle di dati della pagina; tab n apre la n nella finestra della tabella", "the page's data tables; tab n opens table n in the table window") },
                 new[] { L.T("riassumi", "summary"), L.T("l'assistente riassume la pagina", "the assistant summarizes the page") },
                 new[] { L.T("chiedi …", "ask …"), L.T("una domanda all'assistente sulla pagina", "a question to the assistant about the page") },
                 new[] { L.T("traduci [lingua]", "translate [language]"), L.T("l'assistente traduce la pagina (nella tua lingua, se non ne scrivi una)", "the assistant translates the page (into your language, unless you name one)") },

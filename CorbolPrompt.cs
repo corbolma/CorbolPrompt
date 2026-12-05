@@ -834,6 +834,16 @@ namespace CorbolPrompt
             f.Show(this);
         }
 
+        // Una tabella già pronta (le tabelle delle pagine di Lince) nella finestra della tabella
+        void ShowTableData(TermTab tab, TableData data, string title)
+        {
+            if (!Tabs.Contains(tab)) return;
+            var f = new TableForm(data, title);
+            f.AskAssistant = (q, details) => AskAboutTable(tab, q, details);
+            f.UseInLisp = t => SendTableToLisp(tab, t);
+            f.Show(this);
+        }
+
         volatile TableData sentTable;   // l'ultima tabella mandata con «Usa nel Lisp»: la legge (sent-table)
 
         // «λ Usa nel Lisp»: la tabella va in una scheda Lisp (quella aperta o una nuova), in *tabella*
@@ -1004,6 +1014,8 @@ namespace CorbolPrompt
                 tab.View.NumberedLink = (l, n) => lince.LinkAtLine(l, n);
                 // riassumi, chiedi, traduci, comandi: all'assistente con la pagina mostrata
                 lince.AskHook = (what, arg) => { try { BeginInvoke((Action)(() => AskAboutPage(tab, what, arg))); } catch { } };
+                // tab n: la tabella della pagina nella finestra della tabella
+                lince.TableHook = (data, title) => { try { BeginInvoke((Action)(() => ShowTableData(tab, data, title))); } catch { } };
                 tab.View.LinkOpener = k => { if (!k.IsUrl || tab.Session != lince) return false; lince.Open(k.Target.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? "https://" + k.Target : k.Target); return true; };
             }
             else { tab.View.NumberedLink = null; tab.View.LinkOpener = null; }

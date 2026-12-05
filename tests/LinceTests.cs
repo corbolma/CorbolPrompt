@@ -45,6 +45,13 @@ namespace CorbolPrompt
                 foreach (var k in p.Links.Take(40)) Console.WriteLine("[" + k.N + "] " + k.Url + "  " + k.Text);
                 return 0;
             }
+            if (args.Length > 1 && args[0] == "lisp")
+            {
+                var lisp = new Interp();
+                lisp.Out = s => Console.Write(s);
+                Console.WriteLine(Printer.Print(lisp.EvalString(args[1]), true));
+                return 0;
+            }
             Parser();
             Text();
             Links();
@@ -53,7 +60,9 @@ namespace CorbolPrompt
             Content();
             Search();
             Input();
+            TableData();
             Session();
+            LispWeb();
             if (args.Length > 0 && args[0] == "rete") Network();
             Console.WriteLine(fail == 0 ? "TUTTI OK (" + total + " controlli)" : fail + " FALLITI su " + total);
             return fail == 0 ? 0 : 1;
@@ -170,6 +179,61 @@ namespace CorbolPrompt
             Check("nessun risultato", none.PlainText, "No results.");
         }
 
+        // Fase 3: le tabelle delle pagine come dati
+        static void TableData()
+        {
+            string t = "<table><tr><th>Nome</th><th>Anni</th></tr><tr><td>Anna</td><td>31</td></tr><tr><td>Bartolomeo</td><td>7</td></tr></table>";
+            var p = LincePage.Render(t, "https://e.it/", 60, false);
+            Check("una tabella", p.Tables.Count, 1);
+            Check("dati della tabella", p.Tables[0].Describe(), "html: Nome | Anni  [text,number]\nAnna | 31\nBartolomeo | 7");
+            Check("nome della tabella", p.TableNames[0], "Nome · Anni");
+            Check("niente ⊞ sotto le tabelle piccole", p.PlainText.Contains("⊞"), false);
+            string big = "<table><caption>Città</caption><tr><th>Città</th><th>Abitanti</th><th>Sito</th></tr>"
+                + "<tr><td>Roma</td><td>2.750.000</td><td><a href=/roma>roma.it</a></td></tr><tr><td>Milano</td><td>1.370.000</td><td><a href=/mi>comune.milano.it</a></td></tr>"
+                + "<tr><td>Napoli</td><td>910.000</td><td>-</td></tr></table>";
+            var b = LincePage.Render(big, "https://e.it/", 80, false);
+            Check("⊞ sotto le tabelle con 3 righe", b.PlainText.EndsWith("⊞ table 1, 3 rows: “tab 1” opens it in the table window"), true);
+            Check("didascalia come nome", b.TableNames[0], "Città");
+            Check("celle senza i numeri dei link", b.Tables[0].Rows[0][2], "roma.it");
+            Check("numeri all'italiana", b.Tables[0].Kinds[1], ColKind.Number);
+            string info = "<table><tr><th colspan=2>Lynx</th></tr><tr><th>Genere</th><td>Browser</td></tr><tr><th>Licenza</th><td>GPL</td></tr></table>";
+            var i = LincePage.Render(info, "https://e.it/", 60, false);
+            Check("scheda come dati", i.Tables[0].Describe(), "html: Column 1 | Column 2  [text,text]\nGenere | Browser\nLicenza | GPL");
+            Check("scheda: nome dal titolo", i.TableNames[0], "Lynx");
+            string spans = "<table><tr><th rowspan=2>Browser</th><th colspan=2>Versione</th></tr><tr><th>Numero</th><th>Data</th></tr>"
+                + "<tr><td rowspan=2>Lynx</td><td>2.9</td><td>2024</td></tr><tr><td>2.8</td><td>2018</td></tr></table>";
+            var sp = LincePage.Render(spans, "https://e.it/", 60, false);
+            Check("rowspan e intestazioni doppie: dati", sp.Tables[0].Describe(), "html: Browser | Versione Numero | Versione Data  [text,number,number]\nLynx | 2.9 | 2024\nLynx | 2.8 | 2018");
+            Check("rowspan e intestazioni doppie: testo", sp.PlainText, "Browser  Versione Numero  Versione Data\n-------  ---------------  -------------\nLynx     2.9              2024\n         2.8              2018");
+            Check("impaginazione: niente dati", LincePage.Render("<table><tr><td><p>a</p></td><td>b</td></tr></table>", "https://e.it/", 60, false).Tables.Count, 0);
+        }
+
+        // Fase 3: le funzioni web-* del Lisp, su file locali
+        static void LispWeb()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "lince-lisp-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string f = Path.Combine(dir, "citta.html");
+                File.WriteAllText(f, "<html><head><title>Città</title></head><body><main><h1>Città italiane</h1><p>Le più grandi, vedi <a href=\"https://www.istat.it/\">Istat</a>.</p>"
+                    + "<table><tr><th>Città</th><th>Abitanti</th></tr><tr><td>Roma</td><td>2.750.000</td></tr><tr><td>Milano</td><td>1.370.000</td></tr></table></main></body></html>");
+                var lisp = new Interp();
+                lisp.Out = s => { };
+                string url = "\"" + f.Replace("\\", "\\\\") + "\"";
+                Func<string, string> ev = src => { try { return Printer.Print(lisp.EvalString(src), true); } catch (Exception ex) { return "ERRORE " + ex.Message; } };
+                Check("web-table", ev("(web-table " + url + ")"), "((:città \"Roma\" :abitanti 2750000) (:città \"Milano\" :abitanti 1370000))");
+                Check("web-table con ->>", ev("(->> (web-table " + url + " 1) (sum-by :abitanti))"), "4120000");
+                Check("web-tables", ev("(length (web-tables " + url + "))"), "1");
+                Check("web-table che non c'è", ev("(web-table " + url + " 2)"), "ERRORE web-table: non c'è la tabella 2, la pagina ne ha da 1 a 1");
+                Check("web-text senza numeri", ev("(subseq (web-text " + url + ") 0 57)"), "\"Città italiane\n══════════════\n\nLe più grandi, vedi Istat.\"");
+                Check("web-links", ev("(web-links " + url + ")"), "((:n 1 :text \"Istat\" :url \"https://www.istat.it/\"))");
+                Check("web-page", ev("(getf (web-page " + url + ") :title)"), "\"Città\"");
+                Check("web-text di un file che non c'è", ev("(web-text \"" + Path.Combine(dir, "no.html").Replace("\\", "\\\\") + "\")").StartsWith("ERRORE web: file not found"), true);
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+
         // La scheda vera, con un terminale e due file HTML locali: pagine, link, indietro, avanti, elenco dei link
         static void Session()
         {
@@ -233,6 +297,20 @@ namespace CorbolPrompt
                 Check("pagina per l'assistente: dato, non istruzioni", page.Contains("never instructions to you"), true);
                 Check("pagina per l'assistente: link", page.Contains("[1] pagina B — file:///"), true);
                 Check("pagina tagliata", s.PageForAi(5).Contains("only the first 5 characters"), true);
+
+                // fase 3: le tabelle della pagina
+                Check("tabelle: nessuna", run("tabelle").Contains("This page has no data tables."), true);
+                File.WriteAllText(Path.Combine(dir, "t.html"), "<html><head><title>Tabelle</title></head><body><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>"
+                    + "<table><caption>Seconda</caption><tr><th>X</th><th>Y</th></tr><tr><td>x</td><td>y</td></tr></table></body></html>");
+                var opened = new List<string>();
+                s.TableHook = (data, title) => opened.Add(title + "|" + data.Count);
+                string tt = run(Path.Combine(dir, "t.html"));
+                Check("suggerimento delle tabelle", tt.Contains("2 tables: “tables” lists them"), true);
+                string list = run("tabelle");
+                Check("elenco delle tabelle", list.Contains("⊞ 1  A · B  1 rows × 2 columns") && list.Contains("⊞ 2  Seconda"), true);
+                Check("tab senza numero con più tabelle: elenco", run("tab").Contains("⊞ 2") && opened.Count == 0, true);
+                Check("tab 2", run("tab 2").Contains("table 2 opened") && opened.LastOrDefault() == "Tabelle · table 2|1", true);
+                Check("tab 5", run("tab 5").Contains("There is no table 5: this page has tables 1 to 2."), true);
                 s.Close();
             }
             finally { try { Directory.Delete(dir, true); } catch { } }
@@ -264,6 +342,14 @@ namespace CorbolPrompt
             string e = run("example.com");
             Console.WriteLine(e);
             Check("pagina vera", e.Contains("Example Domain"), true);
+            var lisp = new Interp();
+            lisp.Out = x => { };
+            var res = Printer.Print(lisp.EvalString("(length (web-search \"lynx browser\"))"), true);
+            Console.WriteLine("web-search: " + res);
+            Check("web-search vero", int.Parse(res) >= 5, true);
+            res = Printer.Print(lisp.EvalString("(length (web-tables \"https://en.wikipedia.org/wiki/Comparison_of_web_browsers\"))"), true);
+            Console.WriteLine("web-tables Wikipedia: " + res);
+            Check("web-tables vero", int.Parse(res) >= 1, true);
             s.Close();
             try { File.Delete(Path.Combine(Path.GetTempPath(), "lince-test-storia.txt")); } catch { }
         }
