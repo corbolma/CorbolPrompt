@@ -897,6 +897,75 @@ namespace CorbolPrompt
         }
 
         // Ctrl+Maiusc+D: l'ultimo comando finito della scheda che ha scritto qualcosa
+        // Lince: riassumi, chiedi, traduci, comandi. La pagina va all'assistente con la richiesta; se l'invio delle righe
+        // del terminale è spento, prima si chiede (va solo questa pagina, solo adesso)
+        void AskAboutPage(TermTab tab, string what, string arg)
+        {
+            if (!Tabs.Contains(tab)) return;
+            var lince = tab.Session as LinceSession;
+            if (lince == null) return;
+            string page = lince.PageForAi();
+            if (page == null) return;
+            string question, how;
+            switch (what)
+            {
+                case "summary":
+                    question = L.T("Riassumi questa pagina.", "Summarize this page.");
+                    how = "Summarize the page in a few short paragraphs or a short list: what it is about and its key points. Mention the most useful links by number.";
+                    break;
+                case "translate":
+                    question = string.IsNullOrEmpty(arg) ? L.T("Traduci questa pagina in italiano.", "Translate this page into English.")
+                                                         : L.F("Traduci questa pagina in {0}.", "Translate this page into {0}.", arg);
+                    how = "Translate the page text (between the markers) into the requested language. Keep paragraphs, lists and the [n] link numbers; leave code, commands and addresses as they are. If the page is very long, translate the first part and say where you stopped.";
+                    break;
+                case "commands":
+                    question = L.T("Quali comandi di questa pagina posso usare?", "Which commands from this page can I use?");
+                    how = "List the commands shown on the page that the user could run, each in its own block tagged with its shell (```powershell, ```cmd or ```bash), with one sentence on what it does. Skip output examples and duplicates; at most 8. If the page has no commands, say so.";
+                    break;
+                default:
+                    question = arg ?? "";
+                    how = null;
+                    break;
+            }
+            if (question.Trim().Length == 0) return;
+            if (!AiSettings.SendScreen && MessageBox.Show(this,
+                    L.T("Hai spento l'invio delle righe del terminale all'assistente.\n\nMandare comunque questa pagina? Va solo lei, solo questa volta: l'impostazione resta com'è.",
+                        "You turned off sending terminal lines to the assistant.\n\nSend this page anyway? Only this page goes, only this time: the setting stays as it is."),
+                    L.T("Chiedi all'assistente", "Ask the assistant"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+            if (tab != cur) Activate(tab);
+            if (tab.Busy)
+            {
+                ShowAssistant();
+                MessageBox.Show(this, L.T("L'assistente sta ancora rispondendo in questa scheda: riprova quando ha finito.", "The assistant is still answering in this tab: try again when it has finished."),
+                    L.T("Chiedi all'assistente", "Ask the assistant"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            // con l'invio acceso la pagina c'è già nel contesto della scheda
+            string details = (AiSettings.SendScreen ? "" : page + "\n") + (how ?? "");
+            Ask(question, details.Length > 0 ? details : null);
+        }
+
+        // La scheda dove eseguire un comando di shell proposto mentre si è in Lince: una aperta con quel linguaggio, o una nuova
+        TermTab ShellTabFor(string lang)
+        {
+            var t = Tabs.FirstOrDefault(x => !x.Exited && x.Shell.Lang == lang && !x.Shell.IsLisp && !x.Shell.IsLince);
+            if (t != null) return t;
+            var sh = ShellInfo.All().FirstOrDefault(s => s.Lang == lang && !s.IsLisp && !s.IsLince);
+            if (sh == null) { sh = ShellInfo.Default; if (sh.IsLisp || sh.IsLince) sh = ShellInfo.All()[0]; }
+            return NewTab(sh, null);
+        }
+
+        // Etichetta davanti al comando proposto quando non parte nella scheda attiva
+        static string BlockTag(TermTab t, Prompt.Block b)
+        {
+            if (b.Lang == "lisp" && !t.Shell.IsLisp) return "[Lisp] ";
+            if (b.Lang == "lince" && !t.Shell.IsLince) return "[Lince] ";
+            if (t.Shell.IsLince && b.Lang.Length > 0 && b.Lang != "lince" && b.Lang != "lisp")
+                return "[" + (b.Lang == "powershell" ? "PowerShell" : b.Lang) + "] ";
+            return "";
+        }
+
         // Apre un indirizzo nella scheda di Lince (la prima aperta, o una nuova)
         void OpenInLince(string url)
         {
@@ -933,6 +1002,8 @@ namespace CorbolPrompt
                 lince.ShowLine = l => { try { BeginInvoke((Action)(() => tab.View.ShowLine(l))); } catch { } };
                 lince.ScrollPage = d => { try { BeginInvoke((Action)(() => tab.View.ScrollPage(d))); } catch { } };
                 tab.View.NumberedLink = (l, n) => lince.LinkAtLine(l, n);
+                // riassumi, chiedi, traduci, comandi: all'assistente con la pagina mostrata
+                lince.AskHook = (what, arg) => { try { BeginInvoke((Action)(() => AskAboutPage(tab, what, arg))); } catch { } };
                 tab.View.LinkOpener = k => { if (!k.IsUrl || tab.Session != lince) return false; lince.Open(k.Target.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? "https://" + k.Target : k.Target); return true; };
             }
             else { tab.View.NumberedLink = null; tab.View.LinkOpener = null; }
@@ -1855,7 +1926,10 @@ namespace CorbolPrompt
             var c = t.Chat;
             c.Clear();
             c.SelectionColor = Color.Gray;
-            c.AppendText(t.Shell.IsLisp
+            c.AppendText(t.Shell.IsLince
+                ? L.T("Chiedimi della pagina che stai leggendo: \"riassumila\", \"cosa dice dei requisiti?\", \"traducila\", \"quali comandi posso usare?\". In Lince puoi anche scrivere riassumi, chiedi …, traduci, comandi. I comandi che trovo li esegui tu, con un clic, in una scheda di shell.\n",
+                      "Ask me about the page you are reading: \"summarize it\", \"what does it say about the requirements?\", \"translate it\", \"which commands can I use?\". In Lince you can also type summary, ask …, translate, commands. You run the commands I find with a click, in a shell tab.\n")
+                : t.Shell.IsLisp
                 ? L.T("Chiedimi del Lisp: \"scrivi una funzione che conta le parole di un file\", \"cosa fa loop?\", \"perché questo errore?\". Il codice che propongo lo esegui con un clic.\n",
                       "Ask me about Lisp: \"write a function that counts the words in a file\", \"what does loop do?\", \"why this error?\". You run the code I suggest with a click.\n")
                 : L.T("Chiedimi un comando o di spiegare quello che vedi: \"come trovo i file più grandi di 1 GB?\", \"cosa vuol dire questo errore?\", \"crea un repository git qui\". I comandi che propongo li esegui tu, con un clic.\n",
@@ -1941,10 +2015,9 @@ namespace CorbolPrompt
                 var block = b;
                 string first = block.Code.Split('\n')[0].Trim();
                 int lines = block.Code.Split('\n').Length;
-                bool lisp = block.Lang == "lisp";
                 var bt = new Button
                 {
-                    Text = "▶  " + (lisp && !t.Shell.IsLisp ? "[Lisp] " : "") + first + (lines > 1 ? "  " + L.F("(+{0} righe)", "(+{0} lines)", lines - 1) : ""),
+                    Text = "▶  " + BlockTag(t, block) + first + (lines > 1 ? "  " + L.F("(+{0} righe)", "(+{0} lines)", lines - 1) : ""),
                     TextAlign = ContentAlignment.MiddleLeft,
                     AutoEllipsis = true,
                     Font = new Font("Consolas", 9f),
@@ -1980,8 +2053,15 @@ namespace CorbolPrompt
         {
             if (cur == null) return;
             var target = cur;
-            if (block.Lang == "lisp" && !cur.Shell.IsLisp)
+            if (block.Lang == "lince")
+            {
+                if (!cur.Shell.IsLince) target = Tabs.FirstOrDefault(t => t.Shell.IsLince && !t.Exited) ?? NewTab(ShellInfo.Find("lince"), null);
+            }
+            else if (block.Lang == "lisp" && !cur.Shell.IsLisp)
                 target = Tabs.FirstOrDefault(t => t.Shell.IsLisp && !t.Exited) ?? NewTab(ShellInfo.Find("lisp"), cur.Cwd);
+            // in Lince i comandi di shell trovati nelle pagine partono in una scheda di shell
+            else if (cur.Shell.IsLince && block.Lang.Length > 0)
+                target = ShellTabFor(block.Lang);
             if (target.Exited) Restart(target);
             Activate(target);
             string code = block.Code.Replace("\r\n", "\n");
@@ -2299,7 +2379,24 @@ namespace CorbolPrompt
             if (cwd != null) sb.Append(", current folder: ").Append(cwd);
             sb.Append(".\n");
             if (t.Exited) sb.Append("The shell of this tab has exited.\n");
-            if (AiSettings.SendScreen)
+            var lincePage = t.Session as LinceSession;
+            if (lincePage != null)
+            {
+                // Lince: la pagina che l'utente sta leggendo al posto delle righe dello schermo
+                if (!AiSettings.SendScreen) sb.Append("The page text is not included here: the user turned off sending screen content to the assistant.\n");
+                else
+                {
+                    string page = lincePage.PageForAi();
+                    sb.Append(page ?? "No page is open in this Lince tab yet.\n");
+                    string sel = t.View.HasSelection ? t.View.SelectedText : "";
+                    if (sel.Length > 0)
+                    {
+                        if (sel.Length > 6000) sel = sel.Substring(0, 6000) + "…";
+                        sb.Append("Text the user selected on the screen:\n```text\n").Append(sel).Append("\n```\n");
+                    }
+                }
+            }
+            else if (AiSettings.SendScreen)
             {
                 string screen;
                 lock (t.Term.Sync) screen = t.Term.LastLines(80);
