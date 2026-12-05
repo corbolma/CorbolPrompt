@@ -1,4 +1,5 @@
-// Presentazione per chi usa CorbolPrompt per la prima volta: 4 pagine (schede e shell, assistente, preferiti, Lisp).
+// Presentazione per chi usa CorbolPrompt per la prima volta: 6 pagine (schede e shell, assistente, preferiti,
+// tabelle e Annulla, WebLince, Lisp).
 // Compare una volta sola al primo avvio (setting welcome=1) e si riapre dal menu ⋯ → Benvenuto.
 // Le illustrazioni sono disegnate qui, con i colori dell'app e i testi nella sua lingua. Come in CorbolIp.
 // Compatibile con il compilatore csc di .NET Framework 4.x (C# 5).
@@ -35,7 +36,7 @@ namespace CorbolPrompt
             open.Activate();
         }
 
-        const int Pages = 4;
+        const int Pages = 6;
         readonly Panel art;
         readonly Label lblTitle, lblText;
         readonly Button btnBack, btnNext;
@@ -96,10 +97,12 @@ namespace CorbolPrompt
             {
                 case 0:
                     lblTitle.Text = L.T("Schede e shell", "Tabs and shells");
-                    lblText.Text = L.T("Ogni scheda è un terminale vero: PowerShell, Prompt dei comandi, WSL (Linux), Git Bash o il Lisp integrato. " +
+                    lblText.Text = L.T("Ogni scheda è un terminale vero: PowerShell, Prompt dei comandi, WSL (Linux), Git Bash, il Lisp integrato " +
+                                       "o WebLince, il browser testuale. " +
                                        "Il + apre la shell predefinita, la freccia accanto fa scegliere quale. Alla riapertura tornano le schede di prima, " +
                                        "nelle loro cartelle. Tasto destro sul terminale per copiare, incollare e chiedere all'assistente.",
-                                       "Each tab is a real terminal: PowerShell, Command Prompt, WSL (Linux), Git Bash or the built-in Lisp. " +
+                                       "Each tab is a real terminal: PowerShell, Command Prompt, WSL (Linux), Git Bash, the built-in Lisp " +
+                                       "or WebLince, the text browser. " +
                                        "The + opens the default shell, the arrow next to it lets you choose. When you reopen CorbolPrompt the tabs come back, " +
                                        "in their folders. Right-click the terminal to copy, paste and ask the assistant.");
                     break;
@@ -120,6 +123,28 @@ namespace CorbolPrompt
                                        "Save the commands you use often: select them in the terminal, right click → Add to favorites, or right-click " +
                                        "a command from the assistant (the description writes itself). Below the terminal you see the favorites for the shell " +
                                        "you are using: click to run, Shift+click to paste.");
+                    break;
+                case 3:
+                    lblTitle.Text = L.T("Tabelle e Annulla", "Tables and Undo");
+                    lblText.Text = L.T("Passa il mouse su un comando: se il suo output ha delle colonne compare ⊞ tabella, e un clic lo apre in una finestra " +
+                                       "da ordinare, filtrare, copiare in Excel o mettere in un grafico. Accanto ai comandi che cambiano file c'è ± file: " +
+                                       "un clic mostra cosa è cambiato, e ↶ Annulla rimette i file com'erano (in PowerShell, nel Prompt dei comandi e nel Lisp, " +
+                                       "nella cartella corrente).",
+                                       "Hover over a command: if its output has columns, ⊞ table appears, and a click opens it in a window " +
+                                       "to sort, filter, copy to Excel or chart. Next to the commands that change files there is ± files: " +
+                                       "a click shows what changed, and ↶ Undo puts the files back as they were (in PowerShell, Command Prompt and Lisp, " +
+                                       "in the current folder).");
+                    break;
+                case 4:
+                    lblTitle.Text = L.T("WebLince, il browser testuale", "WebLince, the text browser");
+                    lblText.Text = L.T("Dalla freccia accanto al +, WebLince legge il web come testo, senza pubblicità: scrivi un indirizzo o delle parole " +
+                                       "da cercare e apri i link con il loro numero. L'assistente riassume, traduce e spiega la pagina; scrivi lisp, o chiedilo " +
+                                       "all'assistente, per mettere link e tabelle della pagina in una tabella. L'agente che naviga da solo resta spento " +
+                                       "finché non lo accendi nelle impostazioni dell'assistente.",
+                                       "From the arrow next to +, WebLince reads the web as text, without ads: type an address or words to search for " +
+                                       "and open links by their number. The assistant summarizes, translates and explains the page; type lisp, or ask " +
+                                       "the assistant, to put the page's links and tables into a table. The agent that browses on its own stays off " +
+                                       "until you turn it on in the assistant settings.");
                     break;
                 default:
                     lblTitle.Text = L.T("Il Lisp", "Lisp");
@@ -146,6 +171,8 @@ namespace CorbolPrompt
                 case 0: DrawTabs(g, sz, u); break;
                 case 1: DrawAssistant(g, sz, u); break;
                 case 2: DrawFavorites(g, sz, u); break;
+                case 3: DrawTablesUndo(g, sz, u); break;
+                case 4: DrawWebLince(g, sz, u); break;
                 default: DrawLisp(g, sz, u); break;
             }
             float d = 7 * u, gap = 8 * u, w = Pages * d + (Pages - 1) * gap, x = (sz.Width - w) / 2, y = sz.Height - 14 * u;
@@ -213,7 +240,8 @@ namespace CorbolPrompt
                 Ln("        modified:   README.md", Color.FromArgb(231, 72, 86)),
                 Ln("PS C:\\Users\\mauro> ", Fg));
             // menu della freccia: le shell
-            var items = new[] { "PowerShell", "Windows PowerShell", L.T("Prompt dei comandi", "Command Prompt"), "WSL (Linux)", "Lisp (CorbolPrompt)" };
+            var items = new[] { "PowerShell", "Windows PowerShell", L.T("Prompt dei comandi", "Command Prompt"), "WSL (Linux)", "Lisp (CorbolPrompt)",
+                                L.T("WebLince (browser testuale)", "WebLince (text browser)") };
             using (var f = new Font("Segoe UI", 8.5f))
             {
                 float lh = f.GetHeight(g) * 1.3f, w = 0;
@@ -243,8 +271,15 @@ namespace CorbolPrompt
                 Ln("command. See 'git --help'.", Color.FromArgb(231, 72, 86)),
                 Ln("C:\\progetto> git status", Fg),
                 Ln("On branch main", Fg));
-            // pannello dell'assistente
-            var p = new RectangleF(r.Right + 14 * u, r.Y, sz.Width - r.Right - 38 * u, r.Height);
+            AssistantPanel(g, new RectangleF(r.Right + 14 * u, r.Y, sz.Width - r.Right - 38 * u, r.Height), u,
+                L.T("perché questo errore?", "why this error?"),
+                new[] { L.T("Un refuso: il comando", "A typo: the right"), L.T("giusto è git status.", "command is git status.") },
+                "▶  git status");
+        }
+
+        // Il pannello dell'assistente: una domanda, la risposta e un comando da eseguire con un clic
+        void AssistantPanel(Graphics g, RectangleF p, float u, string question, string[] answer, string button)
+        {
             using (var sh = new SolidBrush(Color.FromArgb(40, 0, 0, 0))) g.FillRectangle(sh, p.X + 4 * u, p.Y + 4 * u, p.Width, p.Height);
             g.FillRectangle(Brushes.White, p);
             using (var f = new Font("Segoe UI", 8.5f))
@@ -253,15 +288,104 @@ namespace CorbolPrompt
                 float x = p.X + 10 * u, y = p.Y + 8 * u, lh = f.GetHeight(g);
                 g.DrawString(L.T("Assistente", "Assistant"), fb, Brushes.Black, x, y); y += lh * 1.5f;
                 using (var b = new SolidBrush(Color.FromArgb(37, 99, 235))) g.DrawString(L.T("Tu", "You"), fb, b, x, y); y += lh;
-                g.DrawString(L.T("perché questo errore?", "why this error?"), f, Brushes.Black, x, y); y += lh * 1.4f;
+                g.DrawString(question, f, Brushes.Black, x, y); y += lh * 1.4f;
                 using (var b = new SolidBrush(Color.FromArgb(22, 130, 12))) g.DrawString(L.T("Assistente", "Assistant"), fb, b, x, y); y += lh;
-                g.DrawString(L.T("Un refuso: il comando", "A typo: the right"), f, Brushes.Black, x, y); y += lh;
-                g.DrawString(L.T("giusto è git status.", "command is git status."), f, Brushes.Black, x, y);
+                foreach (var line in answer) { g.DrawString(line, f, Brushes.Black, x, y); y += lh; }
                 var bt = new RectangleF(x, p.Bottom - 34 * u, p.Width - 20 * u, 24 * u);
                 using (var b = new SolidBrush(Color.FromArgb(240, 247, 240))) g.FillRectangle(b, bt);
                 using (var pen = new Pen(Color.FromArgb(170, 210, 170))) g.DrawRectangle(pen, bt.X, bt.Y, bt.Width, bt.Height);
-                using (var fm = new Font("Consolas", 8.5f)) g.DrawString("▶  git status", fm, Brushes.Black, bt.X + 6 * u, bt.Y + (bt.Height - fm.GetHeight(g)) / 2);
+                var clip = g.Clip;
+                g.SetClip(bt);
+                using (var fm = new Font("Consolas", 8.5f)) g.DrawString(button, fm, Brushes.Black, bt.X + 6 * u, bt.Y + (bt.Height - fm.GetHeight(g)) / 2);
+                g.Clip = clip;
             }
+        }
+
+        // L'altezza delle righe di Lines, per mettere un'etichetta accanto alla riga i
+        float LineY(Graphics g, RectangleF screen, float u, int i)
+        {
+            using (var f = new Font("Consolas", 9f)) return screen.Y + 6 * u + i * f.GetHeight(g) * 1.05f;
+        }
+
+        // Etichetta a destra di una riga del terminale, come ⊞ tabella e ± file
+        void Badge(Graphics g, RectangleF screen, float u, int line, string text, Color color)
+        {
+            using (var f = new Font("Segoe UI", 8f))
+            {
+                float w = g.MeasureString(text, f).Width + 10 * u, h = f.GetHeight(g) + 2 * u;
+                var b = new RectangleF(screen.Right - w - 8 * u, LineY(g, screen, u, line) + 1 * u, w, h);
+                using (var pen = new Pen(color)) g.DrawRectangle(pen, b.X, b.Y, b.Width, b.Height);
+                using (var br = new SolidBrush(color)) g.DrawString(text, f, br, b.X + 5 * u, b.Y + 1 * u);
+            }
+        }
+
+        void DrawTablesUndo(Graphics g, Size sz, float u)
+        {
+            var r = new RectangleF(24 * u, 14 * u, 300 * u, 180 * u);
+            var screen = Window(g, r, u, new[] { "PowerShell · progetto" }, 0);
+            Color dim = Color.FromArgb(150, 150, 150);
+            Lines(g, screen, u,
+                Ln("PS C:\\progetto> Get-Process", Fg),
+                Ln(" NPM(K)  WS(M)  CPU(s)  ProcessName", Fg),
+                Ln("     52  412,3   812,4  chrome", dim),
+                Ln("     38  388,1   301,9  code", dim),
+                Ln("     21  120,6    45,2  explorer", dim),
+                Ln("PS C:\\progetto> del *.tmp", Fg),
+                Ln("PS C:\\progetto> ", Fg));
+            Badge(g, screen, u, 0, L.T("⊞ tabella", "⊞ table"), Color.FromArgb(97, 214, 214));
+            Badge(g, screen, u, 5, L.T("± 3 file", "± 3 files"), Color.FromArgb(231, 72, 86));
+            // la finestra della tabella, ordinata per memoria
+            var p = new RectangleF(r.Right + 14 * u, r.Y, sz.Width - r.Right - 38 * u, r.Height);
+            using (var sh = new SolidBrush(Color.FromArgb(40, 0, 0, 0))) g.FillRectangle(sh, p.X + 4 * u, p.Y + 4 * u, p.Width, p.Height);
+            g.FillRectangle(Brushes.White, p);
+            using (var f = new Font("Segoe UI", 8.5f))
+            using (var fb = new Font("Segoe UI", 8.5f, FontStyle.Bold))
+            using (var line = new Pen(Color.FromArgb(225, 228, 232)))
+            {
+                float x = p.X + 10 * u, y = p.Y + 8 * u, lh = f.GetHeight(g) * 1.35f, c2 = x + 82 * u;
+                g.DrawString(L.T("⊞ Tabella", "⊞ Table"), fb, Brushes.Black, x, y); y += lh * 1.2f;
+                using (var hb = new SolidBrush(Color.FromArgb(236, 239, 243))) g.FillRectangle(hb, x - 4 * u, y - 1 * u, p.Width - 12 * u, lh);
+                g.DrawString("ProcessName", fb, Brushes.Black, x, y);
+                g.DrawString("WS(M) ▼", fb, Brushes.Black, c2, y); y += lh;
+                foreach (var row in new[] { new[] { "chrome", "412,3" }, new[] { "code", "388,1" }, new[] { "explorer", "120,6" } })
+                {
+                    g.DrawString(row[0], f, Brushes.Black, x, y);
+                    g.DrawString(row[1], f, Brushes.Black, c2, y);
+                    y += lh;
+                    g.DrawLine(line, x - 4 * u, y - 2 * u, p.Right - 6 * u, y - 2 * u);
+                }
+                // i pulsanti in fondo
+                float bx = x;
+                foreach (var name in new[] { L.T("Filtra", "Filter"), L.T("▮ Grafico", "▮ Chart"), "Excel" })
+                {
+                    float w = g.MeasureString(name, f).Width + 10 * u;
+                    var bt = new RectangleF(bx, p.Bottom - 30 * u, w, 22 * u);
+                    using (var b = new SolidBrush(Color.FromArgb(240, 247, 240))) g.FillRectangle(b, bt);
+                    using (var pen = new Pen(Color.FromArgb(170, 210, 170))) g.DrawRectangle(pen, bt.X, bt.Y, bt.Width, bt.Height);
+                    g.DrawString(name, f, Brushes.Black, bt.X + 5 * u, bt.Y + (bt.Height - f.GetHeight(g)) / 2);
+                    bx += w + 6 * u;
+                }
+            }
+        }
+
+        void DrawWebLince(Graphics g, Size sz, float u)
+        {
+            var r = new RectangleF(24 * u, 14 * u, 300 * u, 180 * u);
+            var screen = Window(g, r, u, new[] { "WebLince · Download", "Lisp" }, 0);
+            Color yellow = Color.FromArgb(249, 241, 165), cyan = Color.FromArgb(97, 214, 214), dim = Color.FromArgb(150, 150, 150);
+            Lines(g, screen, u,
+                Ln("weblince> esempio.it/download", yellow),
+                Ln(L.T("Download di Progetto X", "Progetto X downloads"), Color.White),
+                Ln(L.T("Versione 3.2[1] · Note[2] · FAQ[3]", "Version 3.2[1] · Notes[2] · FAQ[3]"), cyan),
+                Ln(L.T(" Versione  Data        Sistema", " Version   Date        System"), Fg),
+                Ln(" 3.2.0     2026-12-01  Windows", dim),
+                Ln(" 3.1.4     2026-10-15  Windows", dim),
+                Ln(L.T("⊞ tabella 1, 4 righe: «tab 1»", "⊞ table 1, 4 rows: “tab 1”"), dim),
+                Ln("weblince> ", yellow));
+            AssistantPanel(g, new RectangleF(r.Right + 14 * u, r.Y, sz.Width - r.Right - 38 * u, r.Height), u,
+                L.T("mettimi in tabella le versioni", "make a table of the versions"),
+                new[] { L.T("Ecco il codice: un clic", "Here is the code: a click"), L.T("lo esegue nella scheda Lisp.", "runs it in the Lisp tab.") },
+                "[Lisp] (->> (sent-page) …");
         }
 
         void DrawFavorites(Graphics g, Size sz, float u)
