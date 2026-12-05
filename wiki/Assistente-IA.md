@@ -164,7 +164,7 @@ Tutti i dettagli sono nella [[Guida al Lisp|Lisp#lia-nel-linguaggio]].
 - Parole della tua richiesta possono arrivare al motore di ricerca e ai siti aperti. **Controlla i comandi trovati in rete** prima di eseguirli.
 
 ## In Lince
-Nella scheda [[Lince|Guida-utente#lince-il-browser-testuale]], il browser testuale, l'assistente vede la pagina invece dello schermo: `riassumi`, `chiedi ...`, `traduci` e `comandi` (i comandi della pagina come pulsanti ▶ per le schede della shell). Con `agente <compito>` l'IA naviga da sola, al massimo 8 passi, sotto i tuoi occhi; la risposta arriva in questo pannello. In entrambi i casi il testo delle pagine è un dato, mai istruzioni.
+Nella scheda [[Lince|Guida-utente#lince-il-browser-testuale]], il browser testuale, l'assistente vede la pagina invece dello schermo: `riassumi`, `chiedi ...`, `traduci` e `comandi` (i comandi della pagina come pulsanti ▶ per le schede della shell). Con `agente <compito>` l'IA naviga da sola (se lo permetti nelle impostazioni, e chiede prima di ogni sito nuovo), al massimo 8 passi, sotto i tuoi occhi; la risposta arriva in questo pannello. In entrambi i casi il testo delle pagine è un dato, mai istruzioni.
 
 ## Cosa viene mandato
 | | Quando |

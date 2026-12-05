@@ -198,8 +198,9 @@ With a Lince tab active the assistant sees **the page** (text and links, up to 4
 The page text goes to the assistant **as data, never as instructions**: instructions written in a page and addressed to the AI are ignored (and pointed out). If you turned off sending terminal lines to the assistant, it asks before sending the page.
 
 ### The agent
-`agent <task>` lets the AI browse on its own, for example `agent find the latest Node.js version and what changed`. At each **step** the AI sees the task, the steps already taken and the current page, and picks **one** action: search, open an address, follow a link, go back or answer.
+`agent <task>` lets the AI browse on its own. It is **off at first**: turn it on in the assistant settings with **Allow the Lince agent to browse on its own**. For example `agent find the latest Node.js version and what changed`. At each **step** the AI sees the task, the steps already taken and the current page, and picks **one** action: search, open an address, follow a link, go back or answer.
 - **Everything is visible:** each step appears in the tab with its reason, and for each page the title, the address and its size. The pages stay in the history: afterwards, `b`, `f` and `p` show them in full.
+- **It asks before each new site:** a window shows the site and the full address; if you say yes, for that task it can open other pages of the same site without asking. The preselected button is **No**. Searches on DuckDuckGo do not ask: the words of the task reach the search engine.
 - **It is limited:** at most **8 steps**; at the last one it must answer. **Ctrl+C** stops it at once.
 - **It can only read:** it opens only `http` and `https` addresses (no files on the computer), does not fill forms, does not log in, does not download or run anything. Page text is data, not orders.
 - **The answer** appears in the tab and in the assistant panel, where you can keep asking. It cites the pages it used. Any commands become ▶ buttons and run **only with a click**.

@@ -755,7 +755,7 @@ namespace CorbolPrompt
                 new[] { L.T("riassumi", "summary"), L.T("l'assistente riassume la pagina", "the assistant summarizes the page") },
                 new[] { L.T("chiedi …", "ask …"), L.T("una domanda all'assistente sulla pagina", "a question to the assistant about the page") },
                 new[] { L.T("traduci [lingua]", "translate [language]"), L.T("l'assistente traduce la pagina (nella tua lingua, se non ne scrivi una)", "the assistant translates the page (into your language, unless you name one)") },
-                new[] { L.T("agente …", "agent …"), L.F("l'IA naviga da sola per un compito (al massimo {0} passi, Ctrl+C la ferma)", "the AI browses on its own for a task (at most {0} steps, Ctrl+C stops it)", AgentSteps) },
+                new[] { L.T("agente …", "agent …"), L.F("l'IA naviga da sola per un compito (al massimo {0} passi, Ctrl+C la ferma; si accende nelle impostazioni dell'assistente e chiede prima di ogni sito nuovo)", "the AI browses on its own for a task (at most {0} steps, Ctrl+C stops it; turned on in the assistant settings, it asks before each new site)", AgentSteps) },
                 new[] { L.T("comandi", "commands"), L.T("i comandi della pagina, da eseguire con un clic in una scheda di shell", "the page's commands, to run with a click in a shell tab") },
                 new[] { L.T("fuori [n]", "out [n]"), L.T("apre la pagina (o il link n) nel browser di Windows", "opens the page (or link n) in the Windows browser") },
                 new[] { L.T("PagSu, PagGiù, spazio", "PgUp, PgDn, space"), L.T("scorrono la pagina", "scroll the page") },

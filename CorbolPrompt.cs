@@ -836,6 +836,18 @@ namespace CorbolPrompt
 
         // La risposta dell'agente di Lince nella conversazione della scheda: si può continuare a chiedere,
         // e i comandi diventano pulsanti ▶ che partono solo con un clic
+        // L'agente di Lince vuole aprire un sito nuovo: lo apre solo con un sì (il pulsante predefinito è No)
+        bool ConfirmAgentSite(TermTab t, string site, string url)
+        {
+            if (!Tabs.Contains(t)) return false;
+            if (url.Length > 300) url = url.Substring(0, 300) + "…";
+            var r = MessageBox.Show(this,
+                L.F("L'agente di Lince vuole aprire un sito nuovo:\n\n{0}\n\nIndirizzo completo:\n{1}\n\nSe dici sì, per questo compito potrà aprire altre pagine dello stesso sito senza chiedere. Se l'indirizzo contiene parole o dati che non ti aspetti, di' no.",
+                    "The Lince agent wants to open a new site:\n\n{0}\n\nFull address:\n{1}\n\nIf you say yes, for this task it can open other pages of the same site without asking. If the address contains words or data you do not expect, say no.", site, url),
+                L.T("Lince · agente", "Lince · agent"), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+            return r == DialogResult.Yes;
+        }
+
         void ShowAgentAnswer(TermTab t, string task, string answer)
         {
             if (!Tabs.Contains(t)) return;
@@ -1032,6 +1044,8 @@ namespace CorbolPrompt
                 lince.TableHook = (data, title) => { try { BeginInvoke((Action)(() => ShowTableData(tab, data, title))); } catch { } };
                 // agente: la risposta finale nella conversazione della scheda, con i comandi da eseguire con un clic
                 lince.AgentDoneHook = (task, answer) => { try { BeginInvoke((Action)(() => ShowAgentAnswer(tab, task, answer))); } catch { } };
+                // agente: ogni sito nuovo lo apre solo se l'utente dice sì (l'agente aspetta la risposta)
+                lince.SiteConfirmHook = (site, url) => { try { return (bool)Invoke(new Func<bool>(() => ConfirmAgentSite(tab, site, url))); } catch { return false; } };
                 tab.View.LinkOpener = k => { if (!k.IsUrl || tab.Session != lince) return false; lince.Open(k.Target.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? "https://" + k.Target : k.Target); return true; };
             }
             else { tab.View.NumberedLink = null; tab.View.LinkOpener = null; }

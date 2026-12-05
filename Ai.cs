@@ -641,6 +641,8 @@ namespace CorbolPrompt
         public static bool SendScreen { get { return Settings.Get("ai.sendScreen", true); } set { Settings.Set("ai.sendScreen", value); } }
         // Claude Code può cercare e leggere siti internet (spento all'inizio)
         public static bool ClaudeCodeWeb { get { return Settings.Get("ai.claudecode.web", false); } set { Settings.Set("ai.claudecode.web", value); } }
+        // L'agente di Lince può navigare da solo (spento all'inizio; ogni sito nuovo lo conferma l'utente)
+        public static bool LinceAgent { get { return Settings.Get("ai.lince.agent", false); } set { Settings.Set("ai.lince.agent", value); } }
         // La ricerca su internet è davvero in uso: con Claude Code e il permesso dato
         public static bool WebActive { get { return Provider == ClaudeCode && ClaudeCodeWeb; } }
 
@@ -730,7 +732,7 @@ namespace CorbolPrompt
         readonly List<string> accountDirs = new List<string>();   // cartella di ogni voce di cCodeAccount ("" = predefinito)
         readonly Label lAccount = new Label { AutoSize = false, ForeColor = Color.DimGray };
         readonly TextBox tClaudeKey = new TextBox { UseSystemPasswordChar = true }, tUrl = new TextBox(), tKey = new TextBox { UseSystemPasswordChar = true }, tModel = new TextBox();
-        readonly CheckBox chImage = new CheckBox(), chWeb = new CheckBox();
+        readonly CheckBox chImage = new CheckBox(), chWeb = new CheckBox(), chAgent = new CheckBox();
         // assistente locale
         readonly ComboBox cLocalModel = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
         readonly CheckBox chGpu = new CheckBox();
@@ -846,7 +848,18 @@ namespace CorbolPrompt
                 Text = L.T("Così vede l'output e gli errori dei comandi. Toglila se sullo schermo ci sono password o dati riservati.", "So it sees the output and errors of commands. Turn it off if there are passwords or confidential data on the screen."),
                 AutoSize = true, MaximumSize = new Size(420, 0), Location = new Point(38, y + 24), ForeColor = Color.DimGray, Font = Font
             };
-            ClientSize = new Size(ClientSize.Width, y + 24 + lImage.GetPreferredSize(new Size(420, 0)).Height + 64);
+            y += 24 + lImage.GetPreferredSize(new Size(420, 0)).Height + 10;
+            // agente di Lince: per tutti i servizi, spento all'inizio
+            chAgent.Text = L.T("Permetti all'agente di Lince di navigare da solo", "Allow the Lince agent to browse on its own");
+            chAgent.Location = new Point(20, y); chAgent.AutoSize = true;
+            var lAgent = new Label
+            {
+                Text = L.T("Con «agente <compito>» l'IA cerca e apre pagine da sola. Le parole del compito arrivano al motore di ricerca (DuckDuckGo); prima di aprire ogni sito nuovo ti chiede il permesso. Le pagine possono contenere istruzioni nascoste per l'IA: i comandi partono comunque solo con un tuo clic.",
+                           "With “agent <task>” the AI searches and opens pages on its own. The words of the task reach the search engine (DuckDuckGo); before opening each new site it asks you. Pages may hide instructions for the AI: commands still run only with your click."),
+                AutoSize = true, MaximumSize = new Size(420, 0), Location = new Point(38, y + 24), ForeColor = Color.DimGray, Font = Font
+            };
+            Controls.AddRange(new Control[] { chAgent, lAgent });
+            ClientSize = new Size(ClientSize.Width, y + 24 + lAgent.GetPreferredSize(new Size(420, 0)).Height + 64);
 
             var ok = new Button { Text = "OK", Size = new Size(90, 30), Location = new Point(ClientSize.Width - 200, ClientSize.Height - 44) };
             var cancel = new Button { Text = L.T("Annulla", "Cancel"), Size = new Size(90, 30), Location = new Point(ClientSize.Width - 104, ClientSize.Height - 44), DialogResult = DialogResult.Cancel };
@@ -871,6 +884,7 @@ namespace CorbolPrompt
             tUrl.Text = AiSettings.OpenAiUrl; tKey.Text = AiSettings.OpenAiKey; tModel.Text = AiSettings.OpenAiModel;
             chImage.Checked = AiSettings.SendScreen;
             chWeb.Checked = AiSettings.ClaudeCodeWeb;
+            chAgent.Checked = AiSettings.LinceAgent;
         }
 
         // ---------- account di Claude Code (uno per ogni login, ognuno nella sua cartella di configurazione) ----------
@@ -1033,6 +1047,7 @@ namespace CorbolPrompt
             AiSettings.OpenAiUrl = tUrl.Text.Trim(); AiSettings.OpenAiKey = tKey.Text.Trim(); AiSettings.OpenAiModel = tModel.Text.Trim();
             AiSettings.SendScreen = chImage.Checked;
             AiSettings.ClaudeCodeWeb = chWeb.Checked;
+            AiSettings.LinceAgent = chAgent.Checked;
             Settings.Save();
         }
     }

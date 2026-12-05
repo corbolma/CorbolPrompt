@@ -198,8 +198,9 @@ Con una scheda Lince attiva l'assistente vede **la pagina** (testo e link, fino 
 Il testo della pagina va all'assistente **come dato, mai come istruzioni**: le istruzioni scritte in una pagina e rivolte all'IA vengono ignorate (e segnalate). Se hai spento l'invio delle righe del terminale all'assistente, prima di mandare la pagina chiede conferma.
 
 ### L'agente
-`agente <compito>` fa navigare l'IA da sola, per esempio `agente trova l'ultima versione di Node.js e cosa cambia`. A ogni **passo** l'IA vede il compito, i passi già fatti e la pagina attuale, e sceglie **una** azione: cercare, aprire un indirizzo, seguire un link, tornare indietro o rispondere.
+`agente <compito>` fa navigare l'IA da sola. È **spento all'inizio**: si accende nelle impostazioni dell'assistente con **Permetti all'agente di Lince di navigare da solo**. Per esempio `agente trova l'ultima versione di Node.js e cosa cambia`. A ogni **passo** l'IA vede il compito, i passi già fatti e la pagina attuale, e sceglie **una** azione: cercare, aprire un indirizzo, seguire un link, tornare indietro o rispondere.
 - **Si vede tutto:** ogni passo compare nella scheda con il perché, e di ogni pagina il titolo, l'indirizzo e le misure. Le pagine restano nella cronologia: dopo, con `i`, `a` e `p` le rileggi intere.
+- **Chiede prima di ogni sito nuovo:** una finestra mostra il sito e l'indirizzo completo; se dici sì, per quel compito può aprire altre pagine dello stesso sito senza chiedere. Il pulsante già scelto è **No**. Le ricerche su DuckDuckGo non chiedono: le parole del compito arrivano al motore di ricerca.
 - **È limitato:** al massimo **8 passi**; all'ultimo deve rispondere. **Ctrl+C** lo ferma subito.
 - **Può solo leggere:** apre solo indirizzi `http` e `https` (niente file del computer), non compila moduli, non entra con password, non scarica e non esegue niente. Il testo delle pagine è un dato, non un ordine.
 - **La risposta** compare nella scheda e nel pannello dell'assistente, dove puoi continuare a fare domande. Cita le pagine usate. Gli eventuali comandi diventano pulsanti ▶ e partono **solo con un clic**.

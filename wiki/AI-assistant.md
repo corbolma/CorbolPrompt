@@ -164,7 +164,7 @@ All the details are in the [[Lisp guide|Lisp-guide#ai-in-the-language]].
 - Words from your request may reach the search engine and the sites opened. **Check commands found online** before running them.
 
 ## In Lince
-In the [[Lince|User-guide#lince-the-text-browser]] tab, the text browser, the assistant sees the page instead of the screen: `summary`, `ask ...`, `translate` and `commands` (the page's commands as ▶ buttons for the shell tabs). With `agent <task>` the AI browses on its own, at most 8 steps, in plain sight; the answer arrives in this panel. In both cases page text is data, never instructions.
+In the [[Lince|User-guide#lince-the-text-browser]] tab, the text browser, the assistant sees the page instead of the screen: `summary`, `ask ...`, `translate` and `commands` (the page's commands as ▶ buttons for the shell tabs). With `agent <task>` the AI browses on its own (if you allow it in the settings, and it asks before each new site), at most 8 steps, in plain sight; the answer arrives in this panel. In both cases page text is data, never instructions.
 
 ## What is sent
 | | When |

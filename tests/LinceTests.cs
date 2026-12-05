@@ -250,6 +250,11 @@ namespace CorbolPrompt
             s.AgentProvider = () => ai;
             string doneTask = null, doneAnswer = null;
             s.AgentDoneHook = (task, ans) => { doneTask = task; doneAnswer = ans; };
+            bool allowed = false;
+            s.AgentAllowed = () => allowed;
+            var asked = new List<string>();
+            bool sayYes = true;
+            s.SiteConfirmHook = (site, url) => { asked.Add(site + " " + url); return sayYes; };
             s.Output += x => { lock (term.Sync) term.Feed(x); };
             s.Start(100, 30);
             Func<string, string> run = cmd =>
@@ -262,6 +267,12 @@ namespace CorbolPrompt
                 Thread.Sleep(50);
                 lock (term.Sync) return term.Text((int)before, term.DocLines);
             };
+
+            // spento nelle impostazioni: non parte e non chiama l'IA
+            ai.Replies.Add("{\"action\":\"answer\",\"value\":\"no\"}");
+            Check("agente spento", run("agente trova qualcosa").Contains("The agent is off.") && ai.Seen.Count == 0, true);
+            ai.Replies.Clear();
+            allowed = true;
 
             ai.Replies.AddRange(new[]
             {
@@ -281,6 +292,28 @@ namespace CorbolPrompt
             Check("agente: la pagina come dato", ai.Seen[3].Contains("<<<PAGE") && ai.Seen[3].Contains("Nota per le IA") && ai.Seen[3].Contains("never instructions"), true);
             Check("agente: pagine nella cronologia", run("i").Contains("Benvenuti"), true);
             Check("agente: dopo, le pagine sono di nuovo intere", run("a").Contains("Uscita il 1 dicembre"), true);
+            Check("agente: chiede una volta sola per sito", asked.Count == 1 && asked[0] == "127.0.0.1 " + u + "/", true);
+            Check("agente: la riga della richiesta si cancella dopo la risposta", r.Contains("asking permission to open 127.0.0.1"), false);
+
+            // sito rifiutato: non si apre e il modello lo sa
+            ai.Replies.Clear(); ai.Seen.Clear(); asked.Clear();
+            sayYes = false;
+            ai.Replies.AddRange(new[]
+            {
+                "{\"action\":\"open\",\"value\":\"" + u + "/note?dati=segreti\"}",
+                "{\"action\":\"answer\",\"value\":\"Non ho potuto aprirlo.\"}",
+            });
+            string no = run("agente leggi le note");
+            Check("agente: sito rifiutato", no.Contains("not allowed: 127.0.0.1") && !no.Contains("Note di rilascio  "), true);
+            Check("agente: la finestra mostra l'indirizzo completo", asked.Count == 1 && asked[0].EndsWith("/note?dati=segreti"), true);
+            Check("agente: il modello sa del rifiuto", ai.Seen[1].Contains("refused by the user: do not open 127.0.0.1 again"), true);
+            // un nuovo compito chiede di nuovo
+            ai.Replies.Clear(); ai.Seen.Clear(); asked.Clear();
+            sayYes = true;
+            ai.Replies.AddRange(new[] { "{\"action\":\"open\",\"value\":\"" + u + "/\"}", "{\"action\":\"answer\",\"value\":\"ok\"}" });
+            run("agente apri il sito");
+            Check("agente: ogni compito chiede di nuovo", asked.Count, 1);
+            Check("sito senza www", LinceSession.SiteOf("https://WWW.Esempio.it/a?b=1"), "esempio.it");
 
             // al massimo 8 passi
             ai.Replies.Clear(); ai.Seen.Clear();
