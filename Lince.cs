@@ -176,6 +176,8 @@ namespace CorbolPrompt
         public Action<TableData, string> TableHook;
         // Dall'app: «lisp» manda la pagina mostrata alla scheda Lisp
         public Action<LincePage> LispHook;
+        // La pagina mostrata ora (null se nessuna): l'app la manda al Lisp quando si preme un blocco ```lisp
+        public LincePage ShownPage { get { return shownPage; } }
 
         // La pagina mostrata per ultima (quella che l'utente sta leggendo), per l'assistente
         volatile LincePage shownPage;

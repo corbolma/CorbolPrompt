@@ -1986,8 +1986,8 @@ namespace CorbolPrompt
             c.Clear();
             c.SelectionColor = Color.Gray;
             c.AppendText(t.Shell.IsLince
-                ? L.T("Chiedimi della pagina che stai leggendo: \"riassumila\", \"cosa dice dei requisiti?\", \"traducila\", \"quali comandi posso usare?\". In WebLince puoi anche scrivere riassumi, chiedi …, traduci, comandi. I comandi che trovo li esegui tu, con un clic, in una scheda di shell.\n",
-                      "Ask me about the page you are reading: \"summarize it\", \"what does it say about the requirements?\", \"translate it\", \"which commands can I use?\". In WebLince you can also type summary, ask …, translate, commands. You run the commands I find with a click, in a shell tab.\n")
+                ? L.T("Chiedimi della pagina che stai leggendo: \"riassumila\", \"cosa dice dei requisiti?\", \"traducila\", \"quali comandi posso usare?\", \"mettimi in tabella i link ai PDF\". In WebLince puoi anche scrivere riassumi, chiedi …, traduci, comandi, lisp. I comandi che trovo li esegui tu, con un clic, in una scheda di shell; il codice Lisp per le tabelle nella scheda Lisp.\n",
+                      "Ask me about the page you are reading: \"summarize it\", \"what does it say about the requirements?\", \"translate it\", \"which commands can I use?\", \"make a table of the PDF links\". In WebLince you can also type summary, ask …, translate, commands, lisp. You run the commands I find with a click, in a shell tab; the Lisp code for tables in the Lisp tab.\n")
                 : t.Shell.IsLisp
                 ? L.T("Chiedimi del Lisp: \"scrivi una funzione che conta le parole di un file\", \"cosa fa loop?\", \"perché questo errore?\". Il codice che propongo lo esegui con un clic.\n",
                       "Ask me about Lisp: \"write a function that counts the words in a file\", \"what does loop do?\", \"why this error?\". You run the code I suggest with a click.\n")
@@ -2117,7 +2117,12 @@ namespace CorbolPrompt
                 if (!cur.Shell.IsLince) target = Tabs.FirstOrDefault(t => t.Shell.IsLince && !t.Exited) ?? NewTab(ShellInfo.Find("lince"), null);
             }
             else if (block.Lang == "lisp" && !cur.Shell.IsLisp)
+            {
+                // da WebLince: il blocco legge con (sent-page) la pagina che si sta leggendo
+                var lince = cur.Session as LinceSession;
+                if (lince != null && lince.ShownPage != null) sentPage = lince.ShownPage;
                 target = Tabs.FirstOrDefault(t => t.Shell.IsLisp && !t.Exited) ?? NewTab(ShellInfo.Find("lisp"), cur.Cwd);
+            }
             // in Lince i comandi di shell trovati nelle pagine partono in una scheda di shell
             else if (cur.Shell.IsLince && block.Lang.Length > 0)
                 target = ShellTabFor(block.Lang);

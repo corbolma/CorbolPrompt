@@ -186,6 +186,8 @@ namespace CorbolPrompt
             Func<string, string> ev = src => { try { return Printer.Print(lisp.EvalString(src), true); } catch (Exception ex) { return "ERRORE " + ex.Message; } };
             Check("sent-page di una ricerca: :results", ev("(getf (sent-page) :results)"), "((:title \"Get-ChildItem\" :url \"https://learn.microsoft.com/ps/gci\" :snippet \"Gets the items in a folder.\"))");
             Check("sent-page :brief di una ricerca", ev("(getf (sent-page :brief t) :results)"), "1");
+            // fase 2: l'assistente sa che in WebLince può proporre codice Lisp sulla pagina
+            Check("prompt: Lisp per le tabelle in WebLince", Prompt.System.Contains("In that block (sent-page) is the page the user is reading now") && Prompt.System.Contains("runs in the Lisp tab only when the user clicks it"), true);
         }
 
         // Un servizio di IA finto: risponde con le risposte date, una per chiamata, e tiene le richieste
