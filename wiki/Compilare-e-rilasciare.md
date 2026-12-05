@@ -8,7 +8,7 @@ build.bat
 ```
 crea `CorbolPrompt.exe` nella cartella del progetto. Se manca l'icona `corbolprompt.ico`, la genera `make-icon.ps1`.
 
-Test: `test-lisp.bat` (il Lisp, `tests\LispTests.cs`) e `test-undo.bat` (l'Annulla dei comandi, `tests\UndoTests.cs`) e `test-table.bat` (l'output come tabella, `tests\TableTests.cs` con gli output di prova in `tests\tables\`; `test-table.bat mostra` stampa cosa si riconosce in ogni caso) e `test-lince.bat` (Lince, `tests\LinceTests.cs`, con un server web locale e un'IA finta per l'agente; `test-lince.bat mostra pagina.html [larghezza]` stampa come Lince disegna una pagina, `test-lince.bat lisp "(...)"` valuta un'espressione, `test-lince.bat rete` prova anche DuckDuckGo e Wikipedia). Non entrano nell'exe; vanno lanciati dopo ogni modifica alle parti che provano e prima di ogni versione.
+Test: `test-lisp.bat` (il Lisp, `tests\LispTests.cs`) e `test-undo.bat` (l'Annulla dei comandi, `tests\UndoTests.cs`) e `test-table.bat` (l'output come tabella, `tests\TableTests.cs` con gli output di prova in `tests\tables\`; `test-table.bat mostra` stampa cosa si riconosce in ogni caso) e `test-lince.bat` (WebLince, `tests\LinceTests.cs`, con un server web locale e un'IA finta per l'agente; `test-lince.bat mostra pagina.html [larghezza]` stampa come WebLince disegna una pagina, `test-lince.bat lisp "(...)"` valuta un'espressione, `test-lince.bat rete` prova anche DuckDuckGo e Wikipedia). Non entrano nell'exe; vanno lanciati dopo ogni modifica alle parti che provano e prima di ogni versione.
 
 ## I file
 | File | Contenuto |
@@ -26,7 +26,7 @@ Test: `test-lisp.bat` (il Lisp, `tests\LispTests.cs`) e `test-undo.bat` (l'Annul
 | `Favorites.cs` | preferiti e finestra per gestirli |
 | `Undo.cs`, `UndoForm.cs` | Annulla dei comandi: copia di riserva della cartella, confronto a fine comando, annullamento; finestra dei cambiamenti e delle differenze |
 | `TableParse.cs`, `TableForm.cs`, `TableChart.cs` | l'output come tabella: riconoscimento delle colonne e dei tipi; finestra della tabella; grafico a barre |
-| `Lince.cs`, `LinceHtml.cs`, `LinceAgent.cs` | Lince, il browser testuale: scaricamento e comandi della scheda; lettura dell'HTML e disegno della pagina (link numerati, tabelle); l'agente |
+| `Lince.cs`, `LinceHtml.cs`, `LinceAgent.cs` | WebLince, il browser testuale: scaricamento e comandi della scheda; lettura dell'HTML e disegno della pagina (link numerati, tabelle); l'agente |
 | `Welcome.cs` | presentazione del primo avvio e collegamenti alla guida |
 | `Updater.cs`, `Setup.cs` | aggiornamenti da GitHub e installer |
 | `Lang.cs`, `lang\` | lingue dell'interfaccia |

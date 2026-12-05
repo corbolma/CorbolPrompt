@@ -50,7 +50,7 @@ namespace CorbolPrompt
             try { uri = new Uri(url); }
             catch { f.Error = L.T("indirizzo non valido", "invalid address"); return f; }
             if (uri.IsFile) return GetFile(uri.LocalPath, f);
-            if (uri.Scheme != "http" && uri.Scheme != "https") { f.Error = L.F("Lince non apre gli indirizzi {0}:", "Lince does not open {0}: addresses", uri.Scheme); return f; }
+            if (uri.Scheme != "http" && uri.Scheme != "https") { f.Error = L.F("WebLince non apre gli indirizzi {0}:", "WebLince does not open {0}: addresses", uri.Scheme); return f; }
             try { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; } catch { }
             HttpWebResponse resp = null;
             try
@@ -216,7 +216,7 @@ namespace CorbolPrompt
         string histSaved = "";
         readonly string historyFile;
 
-        const string Prompt = "\x1b[1;33mlince\x1b[0;33m>\x1b[0m ";
+        const string Prompt = "\x1b[1;33mweblince\x1b[0;33m>\x1b[0m ";
 
         public bool Busy { get { return busy; } }
 
@@ -232,8 +232,8 @@ namespace CorbolPrompt
         {
             worker = new Thread(WorkLoop, 16 * 1024 * 1024) { IsBackground = true, Name = "lince" };
             worker.Start();
-            Emit("\x1b]0;Lince\x07");
-            Emit("\x1b[1;33mLince\x1b[0m  " + L.T("· il browser testuale di CorbolPrompt · scrivi un indirizzo, delle parole da cercare o «aiuto»",
+            Emit("\x1b]0;WebLince\x07");
+            Emit("\x1b[1;33mWebLince\x1b[0m  " + L.T("· il browser testuale di CorbolPrompt · scrivi un indirizzo, delle parole da cercare o «aiuto»",
                                                   "· CorbolPrompt's text browser · type an address, words to search for, or “help”") + "\n");
             lock (edLock) ShowPrompt();
         }
@@ -485,7 +485,7 @@ namespace CorbolPrompt
             if (p == null) return null;
             string q = shownQuery;
             var sb = new StringBuilder();
-            sb.Append("The current tab is Lince, CorbolPrompt's text browser. The page the user is reading:\n");
+            sb.Append("The current tab is WebLince, CorbolPrompt's text browser. The page the user is reading:\n");
             if (p.IsSearch && q != null) sb.Append("DuckDuckGo search results for: ").Append(q).Append('\n');
             else sb.Append("Title: ").Append(p.Title.Length > 0 ? p.Title : "(none)").Append("\nAddress: ").Append(p.Url).Append('\n');
             if (p.Trimmed) sb.Append("Only the main content is shown (menus, sidebars and footers were removed).\n");
@@ -763,7 +763,7 @@ namespace CorbolPrompt
                 new[] { L.T("pulisci, esci", "clear, exit"), L.T("pulisce lo schermo, chiude la scheda", "clears the screen, closes the tab") },
             };
             int w = rows.Max(r => r[0].Length);
-            var sb = new StringBuilder("\x1b[1m" + L.T("Lince, il browser testuale", "Lince, the text browser") + "\x1b[0m\n");
+            var sb = new StringBuilder("\x1b[1m" + L.T("WebLince, il browser testuale", "WebLince, the text browser") + "\x1b[0m\n");
             foreach (var r in rows) sb.Append("  \x1b[33m").Append(r[0].PadRight(w)).Append("\x1b[0m  ").Append(r[1]).Append('\n');
             sb.Append("\x1b[90m").Append(L.T("Niente JavaScript, immagini e moduli: le pagine che ne hanno bisogno si aprono con «fuori».",
                                              "No JavaScript, images or forms: pages that need them open with “out”.")).Append("\x1b[0m\n");

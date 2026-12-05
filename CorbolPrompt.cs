@@ -842,9 +842,9 @@ namespace CorbolPrompt
             if (!Tabs.Contains(t)) return false;
             if (url.Length > 300) url = url.Substring(0, 300) + "…";
             var r = MessageBox.Show(this,
-                L.F("L'agente di Lince vuole aprire un sito nuovo:\n\n{0}\n\nIndirizzo completo:\n{1}\n\nSe dici sì, per questo compito potrà aprire altre pagine dello stesso sito senza chiedere. Se l'indirizzo contiene parole o dati che non ti aspetti, di' no.",
-                    "The Lince agent wants to open a new site:\n\n{0}\n\nFull address:\n{1}\n\nIf you say yes, for this task it can open other pages of the same site without asking. If the address contains words or data you do not expect, say no.", site, url),
-                L.T("Lince · agente", "Lince · agent"), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+                L.F("L'agente di WebLince vuole aprire un sito nuovo:\n\n{0}\n\nIndirizzo completo:\n{1}\n\nSe dici sì, per questo compito potrà aprire altre pagine dello stesso sito senza chiedere. Se l'indirizzo contiene parole o dati che non ti aspetti, di' no.",
+                    "The WebLince agent wants to open a new site:\n\n{0}\n\nFull address:\n{1}\n\nIf you say yes, for this task it can open other pages of the same site without asking. If the address contains words or data you do not expect, say no.", site, url),
+                L.T("WebLince · agente", "WebLince · agent"), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
             return r == DialogResult.Yes;
         }
 
@@ -996,7 +996,7 @@ namespace CorbolPrompt
         static string BlockTag(TermTab t, Prompt.Block b)
         {
             if (b.Lang == "lisp" && !t.Shell.IsLisp) return "[Lisp] ";
-            if (b.Lang == "lince" && !t.Shell.IsLince) return "[Lince] ";
+            if (b.Lang == "lince" && !t.Shell.IsLince) return "[WebLince] ";
             if (t.Shell.IsLince && b.Lang.Length > 0 && b.Lang != "lince" && b.Lang != "lisp")
                 return "[" + (b.Lang == "powershell" ? "PowerShell" : b.Lang) + "] ";
             return "";
@@ -1644,7 +1644,7 @@ namespace CorbolPrompt
             // voci che compaiono solo se il clic destro è su un link o su un comando fallito
             var openLink = new ToolStripMenuItem("") { ShortcutKeyDisplayString = L.T("Ctrl+clic", "Ctrl+click"), Font = new Font(termMenu.Font, FontStyle.Bold) };
             openLink.Click += delegate { if (cur != null && cur.View.MenuLink != null) cur.View.Open(cur.View.MenuLink); };
-            var linceLink = new ToolStripMenuItem(L.T("Apri in Lince", "Open in Lince"));
+            var linceLink = new ToolStripMenuItem(L.T("Apri in WebLince", "Open in WebLince"));
             linceLink.Click += delegate { if (cur != null && cur.View.MenuLink != null) OpenInLince(cur.View.MenuLink.Target); };
             var outLink = new ToolStripMenuItem(L.T("Apri nel browser di Windows", "Open in the Windows browser"));
             outLink.Click += delegate { if (cur != null && cur.View.MenuLink != null) TermView.OpenLink(cur.View.MenuLink); };
@@ -1969,8 +1969,8 @@ namespace CorbolPrompt
             c.Clear();
             c.SelectionColor = Color.Gray;
             c.AppendText(t.Shell.IsLince
-                ? L.T("Chiedimi della pagina che stai leggendo: \"riassumila\", \"cosa dice dei requisiti?\", \"traducila\", \"quali comandi posso usare?\". In Lince puoi anche scrivere riassumi, chiedi …, traduci, comandi. I comandi che trovo li esegui tu, con un clic, in una scheda di shell.\n",
-                      "Ask me about the page you are reading: \"summarize it\", \"what does it say about the requirements?\", \"translate it\", \"which commands can I use?\". In Lince you can also type summary, ask …, translate, commands. You run the commands I find with a click, in a shell tab.\n")
+                ? L.T("Chiedimi della pagina che stai leggendo: \"riassumila\", \"cosa dice dei requisiti?\", \"traducila\", \"quali comandi posso usare?\". In WebLince puoi anche scrivere riassumi, chiedi …, traduci, comandi. I comandi che trovo li esegui tu, con un clic, in una scheda di shell.\n",
+                      "Ask me about the page you are reading: \"summarize it\", \"what does it say about the requirements?\", \"translate it\", \"which commands can I use?\". In WebLince you can also type summary, ask …, translate, commands. You run the commands I find with a click, in a shell tab.\n")
                 : t.Shell.IsLisp
                 ? L.T("Chiedimi del Lisp: \"scrivi una funzione che conta le parole di un file\", \"cosa fa loop?\", \"perché questo errore?\". Il codice che propongo lo esegui con un clic.\n",
                       "Ask me about Lisp: \"write a function that counts the words in a file\", \"what does loop do?\", \"why this error?\". You run the code I suggest with a click.\n")

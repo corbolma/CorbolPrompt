@@ -40,10 +40,10 @@ Passa il mouse sul comando e clicca **⊞ tabella** (o **Ctrl+Maiusc+D** per l'u
 ### Nella tabella alcune celle finiscono con «…»
 Le ha già tagliate PowerShell sullo schermo, perché la finestra era stretta: la tabella legge solo quello che c'è scritto e non rilancia il comando. Rilancialo con `| Format-Table -AutoSize`, `| Format-List` o `| ConvertTo-Json` e apri la tabella di quello.
 
-### In Lince una pagina è vuota o diversa da quella del browser
-Lince non esegue JavaScript: le pagine costruite tutte con JavaScript restano vuote, e certi siti mostrano un avviso o un modulo. Scrivi `fuori` per aprirla nel browser di Windows. Se manca solo una parte, prova `t` (la pagina intera invece del solo contenuto principale).
+### In WebLince una pagina è vuota o diversa da quella del browser
+WebLince non esegue JavaScript: le pagine costruite tutte con JavaScript restano vuote, e certi siti mostrano un avviso o un modulo. Scrivi `fuori` per aprirla nel browser di Windows. Se manca solo una parte, prova `t` (la pagina intera invece del solo contenuto principale).
 
-### L'agente di Lince può fare danni?
+### L'agente di WebLince può fare danni?
 È spento finché non lo accendi nelle impostazioni dell'assistente, e prima di aprire ogni sito nuovo ti chiede il permesso. Può solo leggere pagine web: apre solo indirizzi `http` e `https`, non compila moduli, non entra con password, non scarica e non esegue niente. Fa al massimo 8 passi, si vede tutto quello che fa e Ctrl+C lo ferma. I comandi della risposta partono solo se premi il pulsante. Le pagine che legge sono trattate come dati: se una pagina prova a dargli ordini, è istruito a ignorarli, ma nessuna IA è al sicuro del tutto da queste trappole ("prompt injection"). Per questo chiede prima dei siti nuovi: se l'indirizzo che vuole aprire contiene parole o dati che non ti aspetti, di' no. Controlla comunque i comandi trovati in rete prima di eseguirli.
 
 ### Le schede non si sono riaperte

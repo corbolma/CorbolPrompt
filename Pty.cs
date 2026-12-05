@@ -37,7 +37,7 @@ namespace CorbolPrompt
         public string Name { get { return Id == "cmd" ? L.T("Prompt dei comandi", "Command Prompt") : name; } set { name = value; } }
         public bool IsLisp { get { return Id == "lisp"; } }
         public bool IsLince { get { return Id == "lince"; } }
-        public string Short { get { return IsLisp ? "Lisp" : IsLince ? "Lince" : Name; } }
+        public string Short { get { return IsLisp ? "Lisp" : IsLince ? "WebLince" : Name; } }
 
         static List<ShellInfo> all;
 
@@ -57,7 +57,7 @@ namespace CorbolPrompt
             string gitBash = Existing(Path.Combine(pf, @"Git\bin\bash.exe"));
             if (gitBash != null) list.Add(new ShellInfo { Id = "gitbash", Name = "Git Bash", Exe = gitBash, Args = "--login -i", Lang = "bash" });
             list.Add(new ShellInfo { Id = "lisp", Name = "Lisp (CorbolPrompt)", Lang = "lisp" });
-            list.Add(new ShellInfo { Id = "lince", Name = L.T("Lince (browser testuale)", "Lince (text browser)"), Lang = "lince" });
+            list.Add(new ShellInfo { Id = "lince", Name = L.T("WebLince (browser testuale)", "WebLince (text browser)"), Lang = "lince" });
             all = list;
             return all;
         }

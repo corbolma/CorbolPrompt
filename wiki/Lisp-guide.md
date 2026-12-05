@@ -277,7 +277,7 @@ Note: since keys become lowercase, `json-encode` does not bring back the origina
 The **λ Use in Lisp** button opens the Lisp tab (or creates it) and types `(defparameter *table* (sent-table)) *table*`: the data is in `*table*`.
 
 ## The web
-*Since version 0.9.0.* Web pages as data, with the reader of [[Lince|User-guide#lince-the-text-browser]]. The address can also be written without `https://`; **Ctrl+C** stops.
+*Since version 0.9.0.* Web pages as data, with the reader of [[WebLince|User-guide#weblince-the-text-browser]]. The address can also be written without `https://`; **Ctrl+C** stops.
 | Function | Returns |
 |---|---|
 | `(web-text url)` | the readable text of the page, main content only (`:all t` for the whole page) |

@@ -163,8 +163,8 @@ Tutti i dettagli sono nella [[Guida al Lisp|Lisp#lia-nel-linguaggio]].
 - Può solo cercare e leggere: non legge file e non esegue comandi. Le pagine web sono trattate come dati, non come istruzioni: non propone un comando solo perché lo dice una pagina.
 - Parole della tua richiesta possono arrivare al motore di ricerca e ai siti aperti. **Controlla i comandi trovati in rete** prima di eseguirli.
 
-## In Lince
-Nella scheda [[Lince|Guida-utente#lince-il-browser-testuale]], il browser testuale, l'assistente vede la pagina invece dello schermo: `riassumi`, `chiedi ...`, `traduci` e `comandi` (i comandi della pagina come pulsanti ▶ per le schede della shell). Con `agente <compito>` l'IA naviga da sola (se lo permetti nelle impostazioni, e chiede prima di ogni sito nuovo), al massimo 8 passi, sotto i tuoi occhi; la risposta arriva in questo pannello. In entrambi i casi il testo delle pagine è un dato, mai istruzioni.
+## In WebLince
+Nella scheda [[WebLince|Guida-utente#weblince-il-browser-testuale]], il browser testuale, l'assistente vede la pagina invece dello schermo: `riassumi`, `chiedi ...`, `traduci` e `comandi` (i comandi della pagina come pulsanti ▶ per le schede della shell). Con `agente <compito>` l'IA naviga da sola (se lo permetti nelle impostazioni, e chiede prima di ogni sito nuovo), al massimo 8 passi, sotto i tuoi occhi; la risposta arriva in questo pannello. In entrambi i casi il testo delle pagine è un dato, mai istruzioni.
 
 ## Cosa viene mandato
 | | Quando |
@@ -179,8 +179,8 @@ Nella scheda [[Lince|Guida-utente#lince-il-browser-testuale]], il browser testua
 | il nome, gli argomenti, la descrizione e gli esempi; se un tentativo non va, l'errore | con `ai-defun` |
 | il codice e l'errore | con `(why)` |
 | la shell e il comando | con **Descrivi con l'assistente** |
-| il titolo, l'indirizzo, il testo (fino a 40.000 caratteri) e i link della pagina di Lince, al posto delle righe dello schermo | con una domanda dalla scheda Lince, `riassumi`, `chiedi`, `traduci`, `comandi`; se l'opzione delle righe del terminale è spenta, prima chiede conferma |
-| il compito, i passi fatti e la pagina attuale (fino a 12.000 caratteri) | a ogni passo di `agente` in Lince |
+| il titolo, l'indirizzo, il testo (fino a 40.000 caratteri) e i link della pagina di WebLince, al posto delle righe dello schermo | con una domanda dalla scheda WebLince, `riassumi`, `chiedi`, `traduci`, `comandi`; se l'opzione delle righe del terminale è spenta, prima chiede conferma |
+| il compito, i passi fatti e la pagina attuale (fino a 12.000 caratteri) | a ogni passo di `agente` in WebLince |
 | le ricerche e gli indirizzi scelti dall'assistente, che possono contenere parole della domanda | al motore di ricerca e ai siti, con Claude Code e la [ricerca su internet](#ricerca-su-internet) accesa |
 
 I dati vanno al servizio che hai scelto; con l'assistente locale restano sul PC. Se sullo schermo ci sono password o dati riservati spegni l'opzione nelle impostazioni. Le chiavi API sono cifrate con DPAPI di Windows. Con Claude Code l'assistente gira senza strumenti: non legge file e non esegue comandi; se permetti la [ricerca su internet](#ricerca-su-internet), può solo cercare e leggere pagine web.

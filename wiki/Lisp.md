@@ -277,7 +277,7 @@ Nota: dato che le chiavi diventano minuscole, `json-encode` non ricrea le maiusc
 Il pulsante **λ Usa nel Lisp** apre la scheda Lisp (o la crea) e scrive `(defparameter *tabella* (sent-table)) *tabella*`: i dati sono in `*tabella*`.
 
 ## Il web
-*Dalla versione 0.9.0.* Le pagine web come dati, con il lettore di [[Lince|Guida-utente#lince-il-browser-testuale]]. L'indirizzo si scrive anche senza `https://`; **Ctrl+C** interrompe.
+*Dalla versione 0.9.0.* Le pagine web come dati, con il lettore di [[WebLince|Guida-utente#weblince-il-browser-testuale]]. L'indirizzo si scrive anche senza `https://`; **Ctrl+C** interrompe.
 | Funzione | Restituisce |
 |---|---|
 | `(web-text url)` | il testo leggibile della pagina, solo il contenuto principale (`:all t` per la pagina intera) |

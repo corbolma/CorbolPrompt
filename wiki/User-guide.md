@@ -166,10 +166,10 @@ The commands you reuse, each with a **name**, **description**, **shell** and **c
 ## The Lisp tab
 A small interpreted Common Lisp, with system commands: see the [[Lisp guide|Lisp-guide]].
 
-## Lince, the text browser
-*Since version 0.9.0.* **Lince** is a text web browser, like Lynx, in a tab: open it from the **▾** menu next to **+** → **Lince (text browser)**. It shows pages as text, without images, ads or JavaScript, so it is fast and calm for reading documentation, release notes, Wikipedia, search results.
+## WebLince, the text browser
+*Since version 0.9.0 (in 0.9.0 it was called Lince).* **WebLince** is a text web browser, like Lynx, in a tab: open it from the **▾** menu next to **+** → **WebLince (text browser)**. It shows pages as text, without images, ads or JavaScript, so it is fast and calm for reading documentation, release notes, Wikipedia, search results.
 
-At the `lince>` prompt you type:
+At the `weblince>` prompt you type:
 | What | Does |
 |---|---|
 | an address (`example.com`, `https://...`, an `.html` file) | opens the page |
@@ -186,10 +186,10 @@ At the `lince>` prompt you type:
 | `out [n]` | opens the page (or link n) in the Windows browser |
 | `help`, `clear`, `exit` | help, clears the screen, closes the tab |
 
-**PgUp**, **PgDn** and **space** scroll the page; **Ctrl+C** stops the download; **↑ ↓** bring back the lines you typed. By default Lince shows **only the main content** of the page (without menus, sidebars and footers) and says so at the top: `t` shows everything. Data tables become aligned columns; under those with at least 3 rows there is the **⊞** reminder, and `tab n` opens them as a grid you can sort, filter, copy to Excel or send to Lisp. A page that only works with JavaScript stays empty: `out` opens it in the Windows browser. In the other tabs, right-click a link → **Open in Lince**.
+**PgUp**, **PgDn** and **space** scroll the page; **Ctrl+C** stops the download; **↑ ↓** bring back the lines you typed. By default WebLince shows **only the main content** of the page (without menus, sidebars and footers) and says so at the top: `t` shows everything. Data tables become aligned columns; under those with at least 3 rows there is the **⊞** reminder, and `tab n` opens them as a grid you can sort, filter, copy to Excel or send to Lisp. A page that only works with JavaScript stays empty: `out` opens it in the Windows browser. In the other tabs, right-click a link → **Open in WebLince**.
 
 ### The assistant on the page
-With a Lince tab active the assistant sees **the page** (text and links, up to 40,000 characters) instead of the lines on screen. You can ask in the panel, or from the prompt:
+With a WebLince tab active the assistant sees **the page** (text and links, up to 40,000 characters) instead of the lines on screen. You can ask in the panel, or from the prompt:
 - `summary`: a summary of the page;
 - `ask <question>`: a question about the page ("ask how do I install it on Windows?");
 - `translate [language]`: the translation, into your language unless you name one;
@@ -198,14 +198,14 @@ With a Lince tab active the assistant sees **the page** (text and links, up to 4
 The page text goes to the assistant **as data, never as instructions**: instructions written in a page and addressed to the AI are ignored (and pointed out). If you turned off sending terminal lines to the assistant, it asks before sending the page.
 
 ### The agent
-`agent <task>` lets the AI browse on its own. It is **off at first**: turn it on in the assistant settings with **Allow the Lince agent to browse on its own**. For example `agent find the latest Node.js version and what changed`. At each **step** the AI sees the task, the steps already taken and the current page, and picks **one** action: search, open an address, follow a link, go back or answer.
+`agent <task>` lets the AI browse on its own. It is **off at first**: turn it on in the assistant settings with **Allow the WebLince agent to browse on its own**. For example `agent find the latest Node.js version and what changed`. At each **step** the AI sees the task, the steps already taken and the current page, and picks **one** action: search, open an address, follow a link, go back or answer.
 - **Everything is visible:** each step appears in the tab with its reason, and for each page the title, the address and its size. The pages stay in the history: afterwards, `b`, `f` and `p` show them in full.
 - **It asks before each new site:** a window shows the site and the full address; if you say yes, for that task it can open other pages of the same site without asking. The preselected button is **No**. Searches on DuckDuckGo do not ask: the words of the task reach the search engine.
 - **It is limited:** at most **8 steps**; at the last one it must answer. **Ctrl+C** stops it at once.
 - **It can only read:** it opens only `http` and `https` addresses (no files on the computer), does not fill forms, does not log in, does not download or run anything. Page text is data, not orders.
 - **The answer** appears in the tab and in the assistant panel, where you can keep asking. It cites the pages it used. Any commands become ▶ buttons and run **only with a click**.
 
-The agent uses the service chosen for the assistant; each step is one request. Lince downloads the pages, not the AI service: with Claude Code you do not need to turn on internet search.
+The agent uses the service chosen for the assistant; each step is one request. WebLince downloads the pages, not the AI service: with Claude Code you do not need to turn on internet search.
 
 ## The ⋯ menu
 The menu stays open while you move the mouse: it closes when you choose an item, click **⋯** again or elsewhere, press **Esc** or switch to another application. The same goes for **★ Favorites**.

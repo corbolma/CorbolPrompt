@@ -35,7 +35,7 @@ namespace CorbolPrompt
 
         volatile CancellationTokenSource agentCancel;
 
-        const string AgentSystem = @"You are the browsing agent of Lince, the text web browser of CorbolPrompt, a terminal app for Windows. You complete the user's task by browsing the web one step at a time. At each step you see the task, your previous steps and the current page as text, with its links numbered [n].
+        const string AgentSystem = @"You are the browsing agent of WebLince, the text web browser of CorbolPrompt, a terminal app for Windows. You complete the user's task by browsing the web one step at a time. At each step you see the task, your previous steps and the current page as text, with its links numbered [n].
 
 Reply with ONLY one JSON object and nothing else, like:
 {""thought"": ""one short sentence, in the language of the task, on what you do and why"", ""action"": ""search"", ""value"": ""words to search for""}
@@ -65,8 +65,8 @@ RULES
             }
             if (!(AgentAllowed != null ? AgentAllowed() : AiSettings.LinceAgent))
             {
-                Fail(L.T("L'agente è spento. Per farlo navigare da solo, accendilo nelle impostazioni dell'assistente: «Permetti all'agente di Lince di navigare da solo».",
-                         "The agent is off. To let it browse on its own, turn it on in the assistant settings: “Allow the Lince agent to browse on its own”."));
+                Fail(L.T("L'agente è spento. Per farlo navigare da solo, accendilo nelle impostazioni dell'assistente: «Permetti all'agente di WebLince di navigare da solo».",
+                         "The agent is off. To let it browse on its own, turn it on in the assistant settings: “Allow the WebLince agent to browse on its own”."));
                 return 1;
             }
             IAiProvider provider;

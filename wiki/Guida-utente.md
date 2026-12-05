@@ -166,10 +166,10 @@ I comandi da riusare, ognuno con **nome**, **descrizione**, **shell** e **comand
 ## La scheda Lisp
 Un piccolo Common Lisp interpretato, con comandi per il sistema: vedi la [[Guida al Lisp|Lisp]].
 
-## Lince, il browser testuale
-*Dalla versione 0.9.0.* **Lince** è un browser web testuale, come Lynx, in una scheda: si apre dal menu **▾** accanto a **+** → **Lince (browser testuale)**. Mostra le pagine come testo, senza immagini, pubblicità né JavaScript, e quindi è veloce e tranquillo per leggere documentazione, note di rilascio, Wikipedia, risultati di ricerca.
+## WebLince, il browser testuale
+*Dalla versione 0.9.0 (nella 0.9.0 si chiamava Lince).* **WebLince** è un browser web testuale, come Lynx, in una scheda: si apre dal menu **▾** accanto a **+** → **WebLince (browser testuale)**. Mostra le pagine come testo, senza immagini, pubblicità né JavaScript, e quindi è veloce e tranquillo per leggere documentazione, note di rilascio, Wikipedia, risultati di ricerca.
 
-Al prompt `lince>` si scrive:
+Al prompt `weblince>` si scrive:
 | Cosa | Fa |
 |---|---|
 | un indirizzo (`esempio.it`, `https://...`, un file `.html`) | apre la pagina |
@@ -186,10 +186,10 @@ Al prompt `lince>` si scrive:
 | `fuori [n]` | apre la pagina (o il link n) nel browser di Windows |
 | `aiuto`, `pulisci`, `esci` | l'aiuto, pulisce lo schermo, chiude la scheda |
 
-**PagSu**, **PagGiù** e **spazio** scorrono la pagina; **Ctrl+C** interrompe lo scaricamento; **↑ ↓** riprendono le righe scritte. Di serie Lince mostra **solo il contenuto principale** della pagina (senza menu, barre laterali e piè di pagina) e lo dice in cima: `t` mostra tutto. Le tabelle di dati diventano colonne allineate; sotto quelle con almeno 3 righe c'è il promemoria **⊞**, e `tab n` le apre come griglia da ordinare, filtrare, copiare in Excel o mandare al Lisp. Una pagina che funziona solo con JavaScript resta vuota: `fuori` la apre nel browser di Windows. Nelle altre schede, tasto destro su un link → **Apri in Lince**.
+**PagSu**, **PagGiù** e **spazio** scorrono la pagina; **Ctrl+C** interrompe lo scaricamento; **↑ ↓** riprendono le righe scritte. Di serie WebLince mostra **solo il contenuto principale** della pagina (senza menu, barre laterali e piè di pagina) e lo dice in cima: `t` mostra tutto. Le tabelle di dati diventano colonne allineate; sotto quelle con almeno 3 righe c'è il promemoria **⊞**, e `tab n` le apre come griglia da ordinare, filtrare, copiare in Excel o mandare al Lisp. Una pagina che funziona solo con JavaScript resta vuota: `fuori` la apre nel browser di Windows. Nelle altre schede, tasto destro su un link → **Apri in WebLince**.
 
 ### L'assistente sulla pagina
-Con una scheda Lince attiva l'assistente vede **la pagina** (testo e link, fino a 40.000 caratteri) invece delle righe dello schermo. Si può chiedere nel pannello, o dal prompt:
+Con una scheda WebLince attiva l'assistente vede **la pagina** (testo e link, fino a 40.000 caratteri) invece delle righe dello schermo. Si può chiedere nel pannello, o dal prompt:
 - `riassumi`: un riassunto della pagina;
 - `chiedi <domanda>`: una domanda sulla pagina («chiedi come si installa su Windows?»);
 - `traduci [lingua]`: la traduzione, nella tua lingua se non ne scrivi una;
@@ -198,14 +198,14 @@ Con una scheda Lince attiva l'assistente vede **la pagina** (testo e link, fino 
 Il testo della pagina va all'assistente **come dato, mai come istruzioni**: le istruzioni scritte in una pagina e rivolte all'IA vengono ignorate (e segnalate). Se hai spento l'invio delle righe del terminale all'assistente, prima di mandare la pagina chiede conferma.
 
 ### L'agente
-`agente <compito>` fa navigare l'IA da sola. È **spento all'inizio**: si accende nelle impostazioni dell'assistente con **Permetti all'agente di Lince di navigare da solo**. Per esempio `agente trova l'ultima versione di Node.js e cosa cambia`. A ogni **passo** l'IA vede il compito, i passi già fatti e la pagina attuale, e sceglie **una** azione: cercare, aprire un indirizzo, seguire un link, tornare indietro o rispondere.
+`agente <compito>` fa navigare l'IA da sola. È **spento all'inizio**: si accende nelle impostazioni dell'assistente con **Permetti all'agente di WebLince di navigare da solo**. Per esempio `agente trova l'ultima versione di Node.js e cosa cambia`. A ogni **passo** l'IA vede il compito, i passi già fatti e la pagina attuale, e sceglie **una** azione: cercare, aprire un indirizzo, seguire un link, tornare indietro o rispondere.
 - **Si vede tutto:** ogni passo compare nella scheda con il perché, e di ogni pagina il titolo, l'indirizzo e le misure. Le pagine restano nella cronologia: dopo, con `i`, `a` e `p` le rileggi intere.
 - **Chiede prima di ogni sito nuovo:** una finestra mostra il sito e l'indirizzo completo; se dici sì, per quel compito può aprire altre pagine dello stesso sito senza chiedere. Il pulsante già scelto è **No**. Le ricerche su DuckDuckGo non chiedono: le parole del compito arrivano al motore di ricerca.
 - **È limitato:** al massimo **8 passi**; all'ultimo deve rispondere. **Ctrl+C** lo ferma subito.
 - **Può solo leggere:** apre solo indirizzi `http` e `https` (niente file del computer), non compila moduli, non entra con password, non scarica e non esegue niente. Il testo delle pagine è un dato, non un ordine.
 - **La risposta** compare nella scheda e nel pannello dell'assistente, dove puoi continuare a fare domande. Cita le pagine usate. Gli eventuali comandi diventano pulsanti ▶ e partono **solo con un clic**.
 
-L'agente usa il servizio scelto per l'assistente; ogni passo è una richiesta. Le pagine le scarica Lince, non il servizio di IA: con Claude Code non serve accendere la ricerca su internet.
+L'agente usa il servizio scelto per l'assistente; ogni passo è una richiesta. Le pagine le scarica WebLince, non il servizio di IA: con Claude Code non serve accendere la ricerca su internet.
 
 ## Il menu ⋯
 Il menu resta aperto mentre sposti il mouse: si chiude scegliendo una voce, cliccando di nuovo **⋯** o altrove, con **Esc** o passando a un'altra applicazione. Lo stesso vale per **★ Preferiti**.

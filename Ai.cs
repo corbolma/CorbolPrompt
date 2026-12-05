@@ -855,7 +855,7 @@ namespace CorbolPrompt
             };
             y += 24 + lImage.GetPreferredSize(new Size(420, 0)).Height + 10;
             // agente di Lince: per tutti i servizi, spento all'inizio
-            chAgent.Text = L.T("Permetti all'agente di Lince di navigare da solo", "Allow the Lince agent to browse on its own");
+            chAgent.Text = L.T("Permetti all'agente di WebLince di navigare da solo", "Allow the WebLince agent to browse on its own");
             chAgent.Location = new Point(20, y); chAgent.AutoSize = true;
             var lAgent = new Label
             {
