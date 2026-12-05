@@ -897,6 +897,17 @@ namespace CorbolPrompt
         }
 
         // Ctrl+Maiusc+D: l'ultimo comando finito della scheda che ha scritto qualcosa
+        // Apre un indirizzo nella scheda di Lince (la prima aperta, o una nuova)
+        void OpenInLince(string url)
+        {
+            if (url.StartsWith("www.", StringComparison.OrdinalIgnoreCase)) url = "https://" + url;
+            var target = Tabs.FirstOrDefault(t => t.Shell.IsLince && !t.Exited && t.Session is LinceSession);
+            if (target == null) target = NewTab(ShellInfo.Find("lince"), null);
+            else Activate(target);
+            var s = target.Session as LinceSession;
+            if (s != null) s.Open(url);
+        }
+
         void ShowLastTable()
         {
             if (cur == null) return;
@@ -913,8 +924,18 @@ namespace CorbolPrompt
 
         void StartSession(TermTab tab, string cwd)
         {
-            ISession s = tab.Shell.IsLisp ? (ISession)new LispSession(tab.Term, cwd) : new PtySession(tab.Shell, cwd);
+            ISession s = tab.Shell.IsLisp ? (ISession)new LispSession(tab.Term, cwd) : tab.Shell.IsLince ? new LinceSession(tab.Term) : (ISession)new PtySession(tab.Shell, cwd);
             var lisp = s as LispSession;
+            var lince = s as LinceSession;
+            if (lince != null)
+            {
+                // la vista va all'inizio di ogni pagina; PagSu, PagGiù e spazio scorrono; [n] e gli indirizzi si aprono nella scheda
+                lince.ShowLine = l => { try { BeginInvoke((Action)(() => tab.View.ShowLine(l))); } catch { } };
+                lince.ScrollPage = d => { try { BeginInvoke((Action)(() => tab.View.ScrollPage(d))); } catch { } };
+                tab.View.NumberedLink = (l, n) => lince.LinkAtLine(l, n);
+                tab.View.LinkOpener = k => { if (!k.IsUrl || tab.Session != lince) return false; lince.Open(k.Target.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? "https://" + k.Target : k.Target); return true; };
+            }
+            else { tab.View.NumberedLink = null; tab.View.LinkOpener = null; }
             if (lisp != null)
             {
                 // appunti e dialoghi del Lisp sul thread dell'interfaccia; (notify ...) come le notifiche di fine comando
@@ -1509,7 +1530,11 @@ namespace CorbolPrompt
             print.Click += delegate { PrintTab(); };
             // voci che compaiono solo se il clic destro è su un link o su un comando fallito
             var openLink = new ToolStripMenuItem("") { ShortcutKeyDisplayString = L.T("Ctrl+clic", "Ctrl+click"), Font = new Font(termMenu.Font, FontStyle.Bold) };
-            openLink.Click += delegate { if (cur != null && cur.View.MenuLink != null) TermView.OpenLink(cur.View.MenuLink); };
+            openLink.Click += delegate { if (cur != null && cur.View.MenuLink != null) cur.View.Open(cur.View.MenuLink); };
+            var linceLink = new ToolStripMenuItem(L.T("Apri in Lince", "Open in Lince"));
+            linceLink.Click += delegate { if (cur != null && cur.View.MenuLink != null) OpenInLince(cur.View.MenuLink.Target); };
+            var outLink = new ToolStripMenuItem(L.T("Apri nel browser di Windows", "Open in the Windows browser"));
+            outLink.Click += delegate { if (cur != null && cur.View.MenuLink != null) TermView.OpenLink(cur.View.MenuLink); };
             var copyLink = new ToolStripMenuItem("");
             copyLink.Click += delegate { if (cur != null && cur.View.MenuLink != null) try { Clipboard.SetText(cur.View.MenuLink.Target); } catch { } };
             var showLink = new ToolStripMenuItem(L.T("Mostra in Esplora file", "Show in File Explorer"));
@@ -1534,6 +1559,9 @@ namespace CorbolPrompt
                 var k = cur != null ? cur.View.MenuLink : null;
                 var m = cur != null ? cur.View.MenuFailed : null;
                 openLink.Visible = copyLink.Visible = k != null;
+                bool inLince = cur != null && cur.Shell.IsLince;
+                linceLink.Visible = k != null && k.IsUrl && !inLince;
+                outLink.Visible = k != null && k.IsUrl && inLince;
                 showLink.Visible = k != null && !k.IsUrl;
                 explainFail.Visible = m != null;
                 var mc = cur != null ? cur.View.MenuCommand : null;
@@ -1546,7 +1574,7 @@ namespace CorbolPrompt
                     copyLink.Text = k.IsUrl ? L.T("Copia il link", "Copy link") : L.T("Copia il percorso", "Copy path");
                 }
             };
-            termMenu.Items.AddRange(new ToolStripItem[] { openLink, copyLink, showLink, explainFail, copyCmd, copyOut, asTable, changes, sepLink,
+            termMenu.Items.AddRange(new ToolStripItem[] { openLink, linceLink, outLink, copyLink, showLink, explainFail, copyCmd, copyOut, asTable, changes, sepLink,
                 copy, paste, all, fav, new ToolStripSeparator(), find, print, explain, ask, new ToolStripSeparator(), clear });
         }
 
@@ -2501,4 +2529,4 @@ namespace CorbolPrompt
             };
         }
     }
-}
+}

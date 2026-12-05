@@ -437,6 +437,16 @@ namespace CorbolPrompt
         readonly ToolTip tip = new ToolTip();
         TermLink hoverLink;
         public TermLink MenuLink;     // link sotto il clic destro (per il menu)
+        // Lince: l'indirizzo del link [n] scritto alla riga assoluta data (null se non c'è) e chi apre i link nella scheda
+        public Func<long, int, string> NumberedLink;
+        public Func<TermLink, bool> LinkOpener;
+
+        // Apre un link: prima chi lo vuole tenere nella scheda (Lince), altrimenti come sempre
+        public void Open(TermLink k)
+        {
+            if (LinkOpener != null && LinkOpener(k)) return;
+            OpenLink(k);
+        }
         public CmdMark MenuFailed;    // comando fallito sotto il clic destro
         public CmdMark MenuCommand;   // comando (finito) sotto il clic destro
 
@@ -477,6 +487,7 @@ namespace CorbolPrompt
         }
 
         CmdMark jumpMark;   // comando raggiunto con Ctrl+Maiusc+↑/↓: un segno chiaro nel margine
+        static readonly Regex NumRx = new Regex(@"\[(\d{1,6})\]");
         static readonly Regex UrlRx = new Regex(@"\b(?:https?://|ftp://|www\.)[^\s""'<>`]+", RegexOptions.IgnoreCase);
 
         // Riga logica (righe spezzate dall'a capo automatico riunite) con, per ogni carattere, riga e colonna
@@ -522,6 +533,14 @@ namespace CorbolPrompt
             if (at < 0 || char.IsWhiteSpace(s[at])) return null;
             Func<int, int, string, bool, TermLink> make = (a, len, target, url) =>
                 new TermLink { Target = target, IsUrl = url, L1 = lines[a], C1 = cols[a], L2 = lines[a + len - 1], C2 = cols[a + len - 1] };
+            // Lince: [12] è il link numero 12 della pagina mostrata in quel punto
+            if (NumberedLink != null)
+                foreach (Match m in NumRx.Matches(s))
+                {
+                    if (at < m.Index || at >= m.Index + m.Length) continue;
+                    string url = NumberedLink(lines[m.Index], int.Parse(m.Groups[1].Value));
+                    if (url != null) return make(m.Index, m.Length, url, true);
+                }
             // indirizzo web
             foreach (Match m in UrlRx.Matches(s))
             {
@@ -713,6 +732,28 @@ namespace CorbolPrompt
             }
             UpdateBar();
             Invalidate();
+        }
+
+        // Porta la riga assoluta "line" in cima alla vista (Lince: l'inizio della pagina appena scritta)
+        public void ShowLine(long line)
+        {
+            lock (Term.Sync)
+            {
+                int max = Math.Max(0, Term.DocLines - Term.Rows);
+                int f = (int)Math.Max(0, Math.Min(max, line - Term.Dropped));
+                follow = f >= max;
+                viewTop = f + Term.Dropped;
+            }
+            UpdateBar();
+            Invalidate();
+        }
+
+        // Una schermata più giù (dir > 0) o più su, lasciando una riga in comune
+        public void ScrollPage(int dir)
+        {
+            int rows;
+            lock (Term.Sync) rows = Term.Rows;
+            ScrollLines(dir * Math.Max(1, rows - 1));
         }
 
         public void ScrollToBottom()
@@ -1154,7 +1195,7 @@ namespace CorbolPrompt
             if ((ModifierKeys & Keys.Control) != 0 && e.X < Width - sbW)
             {
                 var k = LinkAt(e.Location);
-                if (k != null) { OpenLink(k); return; }
+                if (k != null) { Open(k); return; }
             }
             // clic sul ⊞: l'output come tabella
             if (tableHover != null && !tableBtn.IsEmpty && tableBtn.Contains(e.Location)) { if (TableRequested != null) TableRequested(tableHover); return; }

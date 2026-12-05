@@ -1,0 +1,269 @@
+// Test automatici di Lince, il browser testuale (LinceHtml.cs e i comandi di Lince.cs).
+// Si lanciano con test-lince.bat. Le pagine di prova sono piccoli HTML scritti a mano, qui dentro.
+// "test-lince.bat mostra file.html [larghezza] [tutto]" stampa come Lince disegna un file HTML (con i colori).
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+
+namespace CorbolPrompt
+{
+    static class LinceTests
+    {
+        static int fail, total;
+
+        static void Check(string what, object got, object expected)
+        {
+            total++;
+            if (Equals(got, expected)) return;
+            fail++;
+            Console.WriteLine("FALLITO " + what);
+            Console.WriteLine("    dato:   " + (got == null ? "null" : got.ToString().Replace("\n", "\n            ")));
+            Console.WriteLine("    atteso: " + (expected == null ? "null" : expected.ToString().Replace("\n", "\n            ")));
+        }
+
+        static string Plain(string html, int width = 60, bool whole = false, string url = "https://esempio.it/a/pagina.html")
+        {
+            return LincePage.Render(html, url, width, whole).PlainText;
+        }
+
+        [STAThread]
+        static int Main(string[] args)
+        {
+            Console.OutputEncoding = Encoding.UTF8;
+            Thread.CurrentThread.CurrentCulture = new CultureInfo("it-IT");
+            if (args.Length > 1 && args[0] == "mostra")
+            {
+                int w = args.Length > 2 ? int.Parse(args[2]) : 100;
+                var p = LincePage.Render(File.ReadAllText(args[1], Encoding.UTF8), args.Length > 4 ? args[4] : "https://esempio.it/", w, args.Length > 3 && args[3] == "tutto");
+                Console.WriteLine("Titolo: " + p.Title + (p.Trimmed ? "  (solo il contenuto principale)" : ""));
+                foreach (var l in p.Lines) Console.WriteLine(l);
+                Console.WriteLine("--- " + p.Links.Count + " link");
+                foreach (var k in p.Links.Take(40)) Console.WriteLine("[" + k.N + "] " + k.Url + "  " + k.Text);
+                return 0;
+            }
+            Parser();
+            Text();
+            Links();
+            Lists();
+            Tables();
+            Content();
+            Search();
+            Input();
+            Session();
+            if (args.Length > 0 && args[0] == "rete") Network();
+            Console.WriteLine(fail == 0 ? "TUTTI OK (" + total + " controlli)" : fail + " FALLITI su " + total);
+            return fail == 0 ? 0 : 1;
+        }
+
+        static void Parser()
+        {
+            var d = HtmlDoc.Parse("<p>uno<p>due<ul><li>a<li>b</ul><table><tr><td>1<td>2<tr><td>3</table>");
+            Check("p impliciti", d.Kids.Count(k => k.Tag == "p"), 2);
+            var ul = d.Descendants().First(k => k.Tag == "ul");
+            Check("li impliciti", ul.Kids.Count(k => k.Tag == "li"), 2);
+            Check("ul non dentro il secondo p", ul.Parent.Tag, "#root");
+            var tr = d.Descendants().Where(k => k.Tag == "tr").ToList();
+            Check("tr impliciti", tr.Count, 2);
+            Check("td impliciti", tr[0].Kids.Count(k => k.Tag == "td"), 2);
+            var s = HtmlDoc.Parse("<div>a<script>if (a < b && c > d) { x = '</div>'; }</script>b</div>");
+            Check("script come testo grezzo", s.Find("div").InnerText(), "ab");
+            var a = HtmlDoc.Parse("<a href=\"/x?a=1&amp;b=2\" title='t' data-x=y>link</a>");
+            Check("attributi", a.Find("a").Get("href") + "|" + a.Find("a").Get("title") + "|" + a.Find("a").Get("data-x"), "/x?a=1&b=2|t|y");
+            Check("entità", HtmlDoc.Parse("<p>&egrave; &lt;b&gt; &#8364; &nbsp;x</p>").Find("p").InnerText(), "è <b> € x");
+            Check("commenti", HtmlDoc.Parse("<p>a<!-- <b>no</b> -->b</p>").Find("p").InnerText(), "ab");
+            Check("chiusura sbagliata", HtmlDoc.Parse("<div><b>uno</div>due").Kids.Count, 2);
+            Check("tag non chiuso in fondo", HtmlDoc.Parse("<div><span>ciao").InnerText(), "ciao");
+        }
+
+        static void Text()
+        {
+            Check("paragrafi", Plain("<p>Primo   paragrafo\n con spazi.</p><p>Secondo.</p>"), "Primo paragrafo con spazi.\n\nSecondo.");
+            Check("a capo alla larghezza", Plain("<p>uno due tre quattro cinque sei sette otto</p>", 20), "uno due tre quattro\ncinque sei sette\notto");
+            Check("br", Plain("<p>riga 1<br>riga 2</p>"), "riga 1\nriga 2");
+            Check("titoli", Plain("<h1>Titolo</h1><p>testo</p><h2>Sotto</h2><h3>Terzo</h3><p>x</p>"), "Titolo\n══════\n\ntesto\n\nSotto\n─────\n\nTerzo\n\nx");
+            Check("pre", Plain("<p>prima</p><pre>  a = 1\n  b = 2\n</pre><p>dopo</p>"), "prima\n\n    a = 1\n    b = 2\n\ndopo");
+            Check("citazione", Plain("<blockquote><p>uno</p><p>due</p></blockquote>"), "│ uno\n│\n│ due");
+            Check("immagine con alt", Plain("<p>foto: <img src=a.png alt=\"Un gatto\"> fine</p>"), "foto: [Un gatto] fine");
+            Check("immagine senza alt", Plain("<p>a<img src=a.png>b</p>"), "ab");
+            Check("niente script e stili", Plain("<style>p{}</style><p>ok</p><script>alert(1)</script>"), "ok");
+            Check("nascosti", Plain("<p>a</p><p hidden>b</p><p style=\"display: none\">c</p><span aria-hidden=true>d</span><p>e</p>"), "a\n\ne");
+            Check("parola lunghissima", Plain("<p>" + new string('x', 45) + "</p>", 20), new string('x', 20) + "\n" + new string('x', 20) + "\nxxxxx");
+            Check("riga orizzontale", Plain("<p>a</p><hr><p>b</p>", 20), "a\n\n" + new string('─', 20) + "\n\nb");
+            Check("codice in linea", LincePage.Render("<p>usa <code>ls</code></p>", "https://e.it/", 60, false).Lines[0], "usa \x1b[38;5;180mls\x1b[0m\x1b[0m");
+        }
+
+        static void Links()
+        {
+            var p = LincePage.Render("<p>Vai a <a href=\"/doc\">documentazione</a> o <a href=\"https://altro.it/\">altro</a>, <a href=\"#su\">su</a>, <a href=\"javascript:x()\">js</a>.</p>",
+                                     "https://esempio.it/a/pagina.html", 80, false);
+            Check("testo con numeri", p.PlainText, "Vai a documentazione[1] o altro[2], su, js.");
+            Check("link risolti", string.Join(" ", p.Links.Select(k => k.N + "=" + k.Url)), "1=https://esempio.it/doc 2=https://altro.it/");
+            var r = LincePage.Render("<a href=\"x.html\">uno</a> <a href=\"x.html\">uno</a> <a href=\"../y\">due</a>", "https://esempio.it/a/b.html", 80, false);
+            Check("stesso link stesso numero", r.PlainText, "uno[1] uno[1] due[2]");
+            Check("relativi", r.Links[1].Url, "https://esempio.it/y");
+            var b = LincePage.Render("<head><base href=\"https://cdn.it/d/\"></head><a href=\"f\">f</a>", "https://esempio.it/", 80, false);
+            Check("base href", b.Links[0].Url, "https://cdn.it/d/f");
+            var im = LincePage.Render("<a href=\"/home\"><img src=logo.png alt=\"Home\"></a>", "https://esempio.it/", 80, false);
+            Check("link con solo immagine", im.PlainText, "Home[1]");
+            Check("ddg unwrap", LincePage.Unwrap("https://duckduckgo.com/l/?uddg=https%3A%2F%2Fesempio.it%2Fa%3Fb%3D1&rut=xyz"), "https://esempio.it/a?b=1");
+            Check("numero non si stacca", Plain("<p>aaaaaaaaaaaaa <a href=/b>bbbb</a></p>", 20), "aaaaaaaaaaaaa\nbbbb[1]");
+        }
+
+        static void Lists()
+        {
+            Check("elenco puntato", Plain("<p>x</p><ul><li>uno<li>due</ul><p>y</p>"), "x\n\n• uno\n• due\n\ny");
+            Check("elenco numerato", Plain("<ol start=3><li>tre</li><li>quattro</li></ol>"), "3. tre\n4. quattro");
+            Check("annidati", Plain("<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>"), "• a\n  ◦ b\n• c");
+            Check("rientro a capo", Plain("<ul><li>uno due tre quattro cinque sei</li></ul>", 20), "• uno due tre\n  quattro cinque sei");
+            Check("definizioni", Plain("<dl><dt>Nome</dt><dd>valore</dd></dl>"), "Nome\n    valore");
+        }
+
+        static void Tables()
+        {
+            string t = "<table><tr><th>Nome</th><th>Anni</th></tr><tr><td>Anna</td><td>31</td></tr><tr><td>Bartolomeo</td><td>7</td></tr></table>";
+            Check("tabella a colonne", Plain(t), "Nome        Anni\n----------  ----\nAnna        31\nBartolomeo  7");
+            Check("tabella riconosciuta", TableParse.Parse(Plain(t)).Describe(), "table: Nome | Anni  [text,number]\nAnna | 31\nBartolomeo | 7");
+            Check("tabella stretta", Plain(t.Replace("Bartolomeo", "Bartolomeo Bartolomei"), 20), "Nome: Anna\nAnni: 31\n\nNome: Bartolomeo\n  Bartolomei\nAnni: 7");
+            Check("tabella di impaginazione", Plain("<table><tr><td><table><tr><td>a</td><td>b</td></tr></table></td></tr><tr><td><p>testo</p></td></tr></table>"), "a  b\n\ntesto");
+            Check("thead", Plain("<table><thead><tr><td>A</td><td>B</td></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>"), "A  B\n-  -\n1  2");
+            string info = "<table><tr><th colspan=2>Lynx</th></tr><tr><th>Genere</th><td>Browser testuale, il più antico ancora in uso</td></tr><tr><th>Licenza</th><td>GPL</td></tr></table>";
+            Check("scheda larga", Plain(info, 60), "Lynx\nGenere   Browser testuale, il più antico ancora in uso\nLicenza  GPL");
+            Check("scheda stretta", Plain(info, 30), "Lynx\nGenere: Browser testuale, il\n  più antico ancora in uso\nLicenza: GPL");
+            Check("celle doppie", Plain("<table><tr><th>Nome</th><th>Data</th></tr><tr><td>a.txt</td><td>a.txt</td></tr></table>"), "Nome   Data\n-----  ----\na.txt");
+            var l = LincePage.Render("<table><tr><th>Sito</th><th>N</th></tr><tr><td><a href=/x>x</a></td><td>1</td></tr></table>", "https://e.it/", 60, false);
+            Check("link nelle celle", l.PlainText + " " + l.Links[0].Url, "Sito  N\n----  -\nx[1]  1 https://e.it/x");
+        }
+
+        static void Content()
+        {
+            string html = "<html><head><title> La  pagina </title></head><body><nav><a href=/>Home</a></nav><header>Testata</header>"
+                        + "<main><h1>Articolo</h1><p>" + string.Join(" ", Enumerable.Repeat("parola", 50)) + "</p><aside>laterale</aside></main><footer>piede</footer></body></html>";
+            var p = LincePage.Render(html, "https://e.it/", 400, false);
+            Check("titolo", p.Title, "La pagina");
+            Check("solo il contenuto principale", p.Trimmed, true);
+            Check("senza nav, header, footer, aside", p.PlainText.Contains("Home") || p.PlainText.Contains("Testata") || p.PlainText.Contains("piede") || p.PlainText.Contains("laterale"), false);
+            Check("contenuto", p.PlainText.StartsWith("Articolo"), true);
+            var w = LincePage.Render(html, "https://e.it/", 400, true);
+            Check("tutto", w.Trimmed + " " + w.PlainText.Contains("Home") + " " + w.PlainText.Contains("piede"), "False True True");
+            var sh = LincePage.Render("<body><nav>menu</nav><p>poco</p></body>", "https://e.it/", 60, false);
+            Check("senza main: toglie solo i menu", sh.PlainText + " " + sh.Trimmed, "poco True");
+            var tx = LincePage.RenderText("riga1\r\n\tx\r\n" + new string('y', 12), "https://e.it/a.txt", 10);
+            Check("testo semplice", string.Join("|", tx.Lines), "riga1|    x|yyyyyyyyyy|yy");
+        }
+
+        static void Search()
+        {
+            string html = "<html><body><div class=\"result results_links web-result\"><div class=\"links_main result__body\">"
+                + "<h2 class=\"result__title\"><a rel=\"nofollow\" class=\"result__a\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Flearn.microsoft.com%2Fps%2Fgci&amp;rut=1\">Get-ChildItem</a></h2>"
+                + "<a class=\"result__url\" href=\"x\">learn.microsoft.com</a><a class=\"result__snippet\" href=\"x\">Gets the <b>items</b> in a folder.</a></div></div>"
+                + "<div class=\"result result--ad\"><a class=\"result__a\" href=\"https://pubblicita.it\">Ad</a></div>"
+                + "<form action=\"/html/\" method=\"post\"><input type=\"submit\" value=\"Next\"><input type=\"hidden\" name=\"q\" value=\"gci\"><input type=\"hidden\" name=\"s\" value=\"10\"><input type=\"hidden\" name=\"dc\" value=\"11\"></form></body></html>";
+            var p = LincePage.Render(html, "https://html.duckduckgo.com/html/?q=gci", 60, false);
+            Check("risultati", p.PlainText, "Get-ChildItem[1]\nlearn.microsoft.com/ps/gci\nGets the items in a folder.");
+            Check("link del risultato", p.Links.Count + " " + p.Links[0].Url, "1 https://learn.microsoft.com/ps/gci");
+            Check("modulo dei successivi", p.NextForm != null ? string.Join("&", p.NextForm.Select(kv => kv.Key + "=" + kv.Value)) : null, "q=gci&s=10&dc=11");
+            var none = LincePage.Render("<body><div class=\"no-results\">No results.</div></body>", "https://html.duckduckgo.com/html/?q=zzz", 60, false);
+            Check("nessun risultato", none.PlainText, "No results.");
+        }
+
+        // La scheda vera, con un terminale e due file HTML locali: pagine, link, indietro, avanti, elenco dei link
+        static void Session()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "lince-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                File.WriteAllText(Path.Combine(dir, "a.html"), "<html><head><title>Pagina A</title></head><body><h1>Benvenuti</h1><p>Vai alla <a href=\"b.html\">pagina B</a>.</p></body></html>");
+                File.WriteAllText(Path.Combine(dir, "b.html"), "<html><head><title>Pagina B</title></head><body><p>Sono la B. Torna alla <a href=\"a.html\">pagina A</a>.</p></body></html>");
+                var term = new Terminal(100, 30);
+                var s = new LinceSession(term, Path.Combine(dir, "storia.txt"));
+                long shownLine = -1;
+                s.Output += t => { lock (term.Sync) term.Feed(t); };
+                s.ShowLine = l => shownLine = l;
+                s.Start(100, 30);
+                Func<string, string> run = cmd =>
+                {
+                    long before;
+                    lock (term.Sync) before = term.ScreenTop + term.CurY;
+                    s.Send(cmd + "\r");
+                    var until = DateTime.Now.AddSeconds(20);
+                    while (s.Busy && DateTime.Now < until) Thread.Sleep(20);
+                    Thread.Sleep(50);
+                    lock (term.Sync) return term.Text((int)before, term.DocLines);
+                };
+                string a = run(Path.Combine(dir, "a.html"));
+                Check("pagina aperta", a.Contains("Pagina A") && a.Contains("Benvenuti") && a.Contains("pagina B[1]"), true);
+                Check("titolo della scheda", term.Title, "Lince · Pagina A");
+                Check("vista all'inizio della pagina", shownLine >= 0, true);
+                long lineA = shownLine;
+                string b = run("1");
+                Check("link seguito", b.Contains("Sono la B"), true);
+                Check("[n] nella pagina vecchia", Path.GetFileName(new Uri(s.LinkAtLine(lineA + 3, 1)).LocalPath), "b.html");
+                Check("[n] nella pagina nuova", Path.GetFileName(new Uri(s.LinkAtLine(shownLine + 3, 1)).LocalPath), "a.html");
+                Check("indietro", run("i").Contains("Benvenuti"), true);
+                Check("avanti", run("a").Contains("Sono la B"), true);
+                Check("elenco dei link", run("l").Contains("[1] pagina A"), true);
+                Check("link che non c'è", run("99").Contains("There is no link 99: this page has links 1 to 1."), true);
+                Check("indirizzo", run("u").Contains("b.html"), true);
+                Check("aiuto", run("aiuto").Contains("Lince, the text browser"), true);
+                Check("nessuna pagina dopo", run("a").Contains("There are no later pages."), true);
+                Check("cronologia", run("c").Contains("▶ Pagina B"), true);
+                Check("file che non c'è", run("file:///" + dir.Replace('\\', '/') + "/zzz.html").Contains("file not found"), true);
+                Check("storia salvata", File.ReadAllLines(Path.Combine(dir, "storia.txt")).Contains("1"), true);
+                s.Close();
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+
+        // Con "test-lince.bat rete": una ricerca vera su DuckDuckGo e una pagina vera
+        static void Network()
+        {
+            var term = new Terminal(100, 30);
+            var s = new LinceSession(term, Path.Combine(Path.GetTempPath(), "lince-test-storia.txt"));
+            s.Output += t => { lock (term.Sync) term.Feed(t); };
+            s.Start(100, 30);
+            Func<string, string> run = cmd =>
+            {
+                long before;
+                lock (term.Sync) before = term.ScreenTop + term.CurY;
+                s.Send(cmd + "\r");
+                var until = DateTime.Now.AddSeconds(40);
+                while (s.Busy && DateTime.Now < until) Thread.Sleep(50);
+                Thread.Sleep(50);
+                lock (term.Sync) return term.Text((int)before, term.DocLines);
+            };
+            string r = run("lynx browser");
+            Console.WriteLine(r);
+            Check("ricerca vera", r.Contains("[1]") && r.Contains("[5]"), true);
+            string m = run("+");
+            Console.WriteLine(m);
+            Check("altri risultati", m.Contains("[1]"), true);
+            string e = run("example.com");
+            Console.WriteLine(e);
+            Check("pagina vera", e.Contains("Example Domain"), true);
+            s.Close();
+            try { File.Delete(Path.Combine(Path.GetTempPath(), "lince-test-storia.txt")); } catch { }
+        }
+
+        static void Input()
+        {
+            Check("indirizzo completo", LinceSession.Classify("https://esempio.it/x"), "url:https://esempio.it/x");
+            Check("dominio", LinceSession.Classify("esempio.it"), "host:esempio.it");
+            Check("dominio con percorso", LinceSession.Classify("github.com/jgm/pandoc"), "host:github.com/jgm/pandoc");
+            Check("localhost", LinceSession.Classify("localhost:8080"), "url:http://localhost:8080");
+            Check("numero", LinceSession.Classify("12"), "link:12");
+            Check("ricerca", LinceSession.Classify("come si usa grep"), "search:come si usa grep");
+            Check("ricerca di una parola", LinceSession.Classify("powershell"), "search:powershell");
+            Check("cerca esplicito", LinceSession.Classify("cerca esempio.it"), "search:esempio.it");
+            Check("comando", LinceSession.Classify("indietro"), "cmd:back");
+            Check("comando inglese", LinceSession.Classify("back"), "cmd:back");
+            Check("fuori con numero", LinceSession.Classify("fuori 3"), "cmd:out 3");
+            Check("versione non è un dominio", LinceSession.Classify("python 3.12"), "search:python 3.12");
+            Check("file.txt non è un dominio", LinceSession.Classify("leggimi.txt"), "search:leggimi.txt");
+        }
+    }
+}
