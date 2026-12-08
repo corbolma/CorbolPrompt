@@ -1444,6 +1444,7 @@ namespace CorbolPrompt
             };
             defShell.DropDownItems.Add("-");
             var openIn = Corbol.Link.OpenInMenu(L.T("Apri la cartella in", "Open the folder in"), () => cur != null && Directory.Exists(cur.Cwd ?? "") ? new[] { cur.Cwd } : null);
+            var sendText = Corbol.Link.OpenInMenu(L.T("Manda il testo a", "Send the text to"), null, () => TermContent(null));
             var aiSettings = new ToolStripMenuItem(L.T("Impostazioni dell'assistente...", "Assistant settings..."));
             aiSettings.Click += delegate { ShowAiSettings(); };
             var bigger = new ToolStripMenuItem(L.T("Carattere più grande", "Larger text")) { ShortcutKeyDisplayString = "Ctrl++" };
@@ -1503,7 +1504,7 @@ namespace CorbolPrompt
                 upd.Click += delegate { Updater.Offer(this); };
                 dd.AddRange(new ToolStripItem[] { upd, new ToolStripSeparator() });
             }
-            dd.AddRange(new ToolStripItem[] { newSub, defShell, openIn, new ToolStripSeparator(), aiSettings, new ToolStripSeparator(), bigger, smaller, normal,
+            dd.AddRange(new ToolStripItem[] { newSub, defShell, openIn, sendText, new ToolStripSeparator(), aiSettings, new ToolStripSeparator(), bigger, smaller, normal,
                                               new ToolStripSeparator(), findItem, printItem, tileItem, bcItem, lang, showBar, notify, undoItem, new ToolStripSeparator(), welcome, guide, lispGuide, keys, new ToolStripSeparator(), check, autoUpd, about });
         }
 
@@ -1679,6 +1680,8 @@ namespace CorbolPrompt
             changes.Click += delegate { if (cur != null && cur.View.MenuCommand != null) ShowChanges(cur, cur.View.MenuCommand); };
             var asTable = new ToolStripMenuItem("⊞ " + L.T("Apri l'output come tabella", "Open the output as a table")) { ShortcutKeyDisplayString = L.T("Ctrl+Maiusc+D", "Ctrl+Shift+D") };
             asTable.Click += delegate { if (cur != null && cur.View.MenuCommand != null) ShowTable(cur, cur.View.MenuCommand); };
+            // la selezione, o l'output del comando sotto il clic, o tutto lo schermo, alle app Corbol che lo ricevono (CorbolPad, CorbolCalc, CorbolZ...)
+            var sendTo = Corbol.Link.OpenInMenu(L.T("Manda a", "Send to"), null, () => TermContent(cur != null ? cur.View.MenuCommand : null));
             var sepLink = new ToolStripSeparator();
             termMenu.Opening += delegate
             {
@@ -1705,7 +1708,22 @@ namespace CorbolPrompt
                 }
             };
             termMenu.Items.AddRange(new ToolStripItem[] { openLink, linceLink, outLink, copyLink, showLink, explainFail, copyCmd, copyOut, asTable, changes, sepLink,
-                copy, paste, all, fav, new ToolStripSeparator(), find, print, explain, ask, new ToolStripSeparator(), clear });
+                copy, paste, all, fav, new ToolStripSeparator(), find, print, sendTo, explain, ask, new ToolStripSeparator(), clear });
+        }
+
+        // Il testo della scheda attiva da mandare a un'altra app Corbol: la selezione, se c'è; se no l'output del comando cmd
+        // (quello sotto il clic destro), se no tutta la cronologia dello schermo. Niente testo: un contenuto che nessuna app riceve.
+        Corbol.LinkContent TermContent(CmdMark cmd)
+        {
+            var tab = cur;
+            if (tab == null) return new Corbol.LinkContent("", "", "none");
+            string text, title = tab.Title;
+            if (tab.View.HasSelection) text = tab.View.SelectedText;
+            else if (cmd != null) lock (tab.Term.Sync) text = tab.Term.CommandOutput(cmd, 100000);
+            else lock (tab.Term.Sync) text = tab.Term.Text(0, tab.Term.DocLines);
+            text = (text ?? "").Replace("\r\n", "\n").TrimEnd('\n', ' ');
+            if (text.Trim().Length == 0) return new Corbol.LinkContent("", "", "none");
+            return new Corbol.LinkContent(title, text.Replace("\n", "\r\n"));
         }
 
         // Stampa il testo della scheda attiva (la selezione, se c'è; altrimenti tutta la cronologia dello schermo).
