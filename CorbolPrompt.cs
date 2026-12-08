@@ -38,8 +38,12 @@ namespace CorbolPrompt
             L.Set(Settings.Get("lang", "auto"));
             // "CorbolPrompt.exe <cartella>" apre una scheda in quella cartella
             string dir = args.FirstOrDefault(a => !a.StartsWith("/") && Directory.Exists(a));
+            // "CorbolPrompt.exe /reopen <file>": una finestra chiusa dall'aggiornamento che si riapre (MainForm.ReopenAfterUpdate)
+            int ri = Array.FindIndex(args, a => a.Equals("/reopen", StringComparison.OrdinalIgnoreCase));
+            string reopen = ri >= 0 && ri + 1 < args.Length && File.Exists(args[ri + 1]) ? args[ri + 1] : null;
+            if (reopen != null) dir = null;
             Corbol.Link.Start("CorbolPrompt", L.T);   // comandi dalle altre app Corbol (CorbolLink.cs): MainForm.StartLink
-            Application.Run(new MainForm(dir));
+            Application.Run(new MainForm(dir, reopen));
         }
     }
 
@@ -143,6 +147,32 @@ namespace CorbolPrompt
     }
 
     // Una scheda: la shell, il suo schermo e la conversazione con l'assistente
+    // Una finestra chiusa dall'aggiornamento (reopen\<pid>.txt): main=1|0, window=x,y,w,h[,max], active=N, poi una riga per scheda
+    class ReopenState
+    {
+        public bool Main;
+        public string Bounds = "";
+        public int Active;
+        public List<string> Tabs = new List<string>();
+
+        public static ReopenState Load(string file)
+        {
+            try
+            {
+                var st = new ReopenState();
+                foreach (var ln in File.ReadAllLines(file, Encoding.UTF8))
+                {
+                    if (ln.StartsWith("main=")) st.Main = ln == "main=1";
+                    else if (ln.StartsWith("window=")) st.Bounds = ln.Substring(7);
+                    else if (ln.StartsWith("active=")) int.TryParse(ln.Substring(7), out st.Active);
+                    else if (ln.Length > 0) st.Tabs.Add(ln);
+                }
+                return st;
+            }
+            catch { return null; }
+        }
+    }
+
     class TermTab
     {
         public ShellInfo Shell;
@@ -164,7 +194,10 @@ namespace CorbolPrompt
 
         public bool Busy { get { return AiCancel != null; } }
 
-        public string Cwd { get { lock (Term.Sync) return Term.Cwd; } }
+        public string StartDir;          // cartella in cui è stata aperta (null = quella predefinita della shell)
+
+        // cartella corrente; finché la shell non l'ha detta, quella di partenza
+        public string Cwd { get { lock (Term.Sync) return Term.Cwd ?? StartDir; } }
 
         public string Title
         {
@@ -291,7 +324,9 @@ namespace CorbolPrompt
         bool closing;
         readonly bool ownsSession;   // la finestra aperta senza cartella riapre e salva le schede; quelle aperte su una cartella no
 
-        public MainForm(string startDir)
+        readonly ReopenState reopen;   // non null: finestra riaperta dopo un aggiornamento
+
+        public MainForm(string startDir, string reopenFile = null)
         {
             Text = "CorbolPrompt";
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
@@ -300,12 +335,18 @@ namespace CorbolPrompt
             KeyPreview = false;
             StartPosition = FormStartPosition.Manual;
             fontSize = Settings.Get("font.size", 11);
-            RestoreBounds_();
+            // "/reopen file": finestra riaperta dopo un aggiornamento, con le sue schede e la sua posizione
+            if (reopenFile != null)
+            {
+                reopen = ReopenState.Load(reopenFile);
+                try { File.Delete(reopenFile); } catch { }
+            }
+            RestoreBounds_(reopen != null && reopen.Bounds.Length > 0 ? reopen.Bounds : Settings.Get("window", ""));
 
             // ---- barra in alto: schede + pulsanti ----
             tools.Renderer = new DarkRenderer();
             tools.BackColor = TabStrip.TabBar;
-            ownsSession = startDir == null;
+            ownsSession = startDir == null && (reopen == null || reopen.Main);
 
             tbAi = new ToolStripButton("") { CheckOnClick = false };
             tbAi.Click += delegate { ToggleAssistant(); };
@@ -394,7 +435,11 @@ namespace CorbolPrompt
                 split.SplitterDistance = Math.Max(200, split.Width - S(AiWidth));
                 split.Panel2Collapsed = !Settings.Get("ai.visible", true);
                 tbAi.Checked = !split.Panel2Collapsed;
-                if (startDir != null || !RestoreSession()) NewTab(ShellInfo.Default, startDir);
+                // schede: quelle della finestra riaperta; o, aperta senza cartella, le finestre chiuse dall'aggiornamento e poi la sessione salvata
+                bool restored = false;
+                if (reopen != null) restored = RestoreTabs(reopen.Tabs, reopen.Active);
+                else if (startDir == null) restored = ReopenAfterUpdate() || RestoreSession();
+                if (!restored) NewTab(ShellInfo.Default, startDir);
                 StartLink();
                 UpdateService();
                 Updater.CheckIfDue(this);
@@ -564,9 +609,9 @@ namespace CorbolPrompt
 
         // ---------- finestra ----------
 
-        void RestoreBounds_()
+        void RestoreBounds_(string spec)
         {
-            var parts = Settings.Get("window", "").Split(',');
+            var parts = (spec ?? "").Split(',');
             int x, y, w, h;
             if (parts.Length >= 4 && int.TryParse(parts[0], out x) && int.TryParse(parts[1], out y) && int.TryParse(parts[2], out w) && int.TryParse(parts[3], out h))
             {
@@ -582,10 +627,12 @@ namespace CorbolPrompt
         {
             closing = true;
             var b = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
-            Settings.Set("window", b.X + "," + b.Y + "," + b.Width + "," + b.Height + (WindowState == FormWindowState.Maximized ? ",max" : ""));
+            string bounds = b.X + "," + b.Y + "," + b.Width + "," + b.Height + (WindowState == FormWindowState.Maximized ? ",max" : "");
+            Settings.Set("window", bounds);
             Settings.Set("ai.width", AiWidth);
             Settings.Set("ai.visible", !split.Panel2Collapsed);
             if (ownsSession) SaveSession();
+            SaveForReopen(bounds);
             Settings.Save();
             foreach (var t in Tabs.ToList())
             {
@@ -614,9 +661,64 @@ namespace CorbolPrompt
             {
                 string f = Path.Combine(Settings.Dir, "session.txt");
                 if (!File.Exists(f)) return false;
+                return RestoreTabs(File.ReadAllLines(f, Encoding.UTF8), Settings.Get("session.active", 0));
+            }
+            catch { return false; }
+        }
+
+        // ---------- aggiornamento: le finestre chiuse dall'installatore si riaprono ----------
+        // L'installatore, prima di chiudere CorbolPrompt, scrive il file "updating" (Setup.cs, CloseRunning). Ogni finestra
+        // che si chiude mentre c'è (ed è recente) scrive reopen\<pid>.txt con le sue schede; la prima finestra avviata dopo
+        // l'aggiornamento le riapre: prende per sé quella principale e avvia le altre con "/reopen file".
+
+        void SaveForReopen(string bounds)
+        {
+            try
+            {
+                string flag = Path.Combine(Settings.Dir, "updating");
+                if (!File.Exists(flag) || (DateTime.Now - File.GetLastWriteTime(flag)).TotalMinutes > 2) return;
+                var open = Tabs.Where(t => !t.Exited).ToList();
+                if (open.Count == 0) return;
+                var lines = new List<string> { "main=" + (ownsSession ? "1" : "0"), "window=" + bounds, "active=" + Math.Max(0, open.IndexOf(cur)) };
+                lines.AddRange(open.Select(t => t.Shell.Id + "\t" + (t.Cwd ?? "") + "\t" + t.CustomName.Replace("\t", " ")));
+                string d = Path.Combine(Settings.Dir, "reopen");
+                Directory.CreateDirectory(d);
+                File.WriteAllLines(Path.Combine(d, Process.GetCurrentProcess().Id + ".txt"), lines, new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
+        bool ReopenAfterUpdate()
+        {
+            try { File.Delete(Path.Combine(Settings.Dir, "updating")); } catch { }
+            string d = Path.Combine(Settings.Dir, "reopen");
+            if (!Directory.Exists(d)) return false;
+            bool mine = false;
+            foreach (var f in Directory.GetFiles(d, "*.txt").OrderBy(x => File.GetLastWriteTimeUtc(x)))
+            {
+                var st = ReopenState.Load(f);
+                if (st == null || st.Tabs.Count == 0) { try { File.Delete(f); } catch { } continue; }
+                if (!mine && st.Main)
+                {
+                    try { File.Delete(f); } catch { }
+                    if (st.Bounds.Length > 0) RestoreBounds_(st.Bounds);
+                    mine = RestoreTabs(st.Tabs, st.Active);
+                    continue;
+                }
+                try { Process.Start(new ProcessStartInfo(Application.ExecutablePath, "/reopen \"" + f + "\"") { WorkingDirectory = Path.GetDirectoryName(Application.ExecutablePath) }); }
+                catch { }
+            }
+            return mine;
+        }
+
+        // Riapre le schede scritte come "shell \t cartella \t nome" e attiva quella numero active.
+        bool RestoreTabs(IEnumerable<string> tabLines, int active)
+        {
+            try
+            {
                 TermTab first = null;
                 var opened = new List<TermTab>();
-                foreach (var ln in File.ReadAllLines(f, Encoding.UTF8))
+                foreach (var ln in tabLines)
                 {
                     var p = ln.Split('\t');
                     var shell = ShellInfo.Find(p[0]);
@@ -627,7 +729,7 @@ namespace CorbolPrompt
                     if (t != null) { opened.Add(t); if (first == null) first = t; }
                 }
                 if (opened.Count == 0) return false;
-                int a = Settings.Get("session.active", 0);
+                int a = active;
                 Activate(a >= 0 && a < opened.Count ? opened[a] : first);
                 return true;
             }
@@ -682,7 +784,7 @@ namespace CorbolPrompt
         TermTab NewTab(ShellInfo shell, string cwd)
         {
             var term = new Terminal(120, 30);
-            var tab = new TermTab { Shell = shell, Term = term };
+            var tab = new TermTab { Shell = shell, Term = term, StartDir = string.IsNullOrEmpty(cwd) ? null : cwd };
             var view = new TermView(term, fontSize) { Dock = DockStyle.Fill, Visible = false, ContextMenuStrip = termMenu };
             tab.View = view;
             termHost.Controls.Add(view);

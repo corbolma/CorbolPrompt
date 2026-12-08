@@ -124,6 +124,14 @@ namespace CorbolPrompt.Setup
             int session = Process.GetCurrentProcess().SessionId;
             Func<Process[]> mine = () => Process.GetProcessesByName("CorbolPrompt").Where(p => p.SessionId == session).ToArray();
             if (mine().Length == 0) return;
+            // segnale per le finestre: chi si chiude adesso si segna per riaprirsi dopo l'aggiornamento (MainForm.SaveForReopen)
+            try
+            {
+                string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CorbolPrompt");
+                Directory.CreateDirectory(d);
+                File.WriteAllText(Path.Combine(d, "updating"), DateTime.Now.ToString("o"));
+            }
+            catch { }
             foreach (var p in mine())
                 try { p.CloseMainWindow(); } catch { }
             var until = DateTime.Now.AddSeconds(8);
