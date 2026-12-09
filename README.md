@@ -53,4 +53,16 @@ Serve Windows 10 1809 o successivo (console virtuale ConPTY).
 
 In `%APPDATA%\CorbolPrompt`: `settings.txt` (impostazioni), `session.txt` (schede da riaprire), `lisp-history.txt` (cronologia del Lisp).
 
+## App Corbol / Corbol apps
+Le app Corbol installate sullo stesso PC lavorano insieme: si aprono l'una con l'altra file e testi e si mandano comandi ([come funziona](https://github.com/corbolma/CorbolPrompt/wiki/App-Corbol)).
+The Corbol apps installed on the same PC work together: they open files and text in each other and exchange commands ([how it works](https://github.com/corbolma/CorbolPrompt/wiki/Corbol-apps)).
+
+| App | Italiano | English |
+|---|---|---|
+| [CorbolImg](https://github.com/corbolma/CorbolImg) | Visualizzatore di immagini con convertitore integrato | Image viewer with a built-in converter |
+| [CorbolIp](https://github.com/corbolma/CorbolIp) | Widget della rete: IP, DNS, velocità, Wi-Fi, VPN | Network widget: IP, DNS, speed, Wi-Fi, VPN |
+| [CorbolMusic](https://github.com/corbolma/CorbolMusic) | Comporre musica con l'IA: spartito, ascolto, lezioni | Compose music with AI: score, playback, lessons |
+| [CorbolPad](https://github.com/corbolma/CorbolPad) | Blocco note a schede, veloce anche con file grandi | Tabbed notepad, fast even with large files |
+| [CorbolSys](https://github.com/corbolma/CorbolSys) | Monitor del sistema: CPU, RAM, GPU, dischi, rete | System monitor: CPU, RAM, GPU, disks, network |
+
 Licenza MIT.
