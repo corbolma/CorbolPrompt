@@ -2,15 +2,15 @@
 
 Le app Corbol installate sullo stesso PC lavorano insieme: un'app ne apre un'altra con un file o una cartella, le manda un comando anche quando è già aperta e riceve la risposta. Anche l'assistente IA può usarle, sempre dopo la tua conferma.
 
-Il collegamento c'è da queste versioni: **CorbolImg 1.9.0**, **CorbolIp 1.13.0**, **CorbolPad 1.4.0**, **CorbolPrompt 0.5.0**, **CorbolSys 1.7.0**. Un'app più vecchia si apre lo stesso, ma non riceve i comandi: aggiornala.
+Il collegamento c'è da queste versioni: **CorbolImg 1.9.0**, **CorbolIp 1.13.0**, **CorbolPad 1.4.0**, **CorbolMusic 0.5.0**, **CorbolPrompt 0.5.0**, **CorbolSys 1.7.0**. Un'app più vecchia si apre lo stesso, ma non riceve i comandi: aggiornala.
 
 ## Nei menu
 | App | Dove | Cosa fa |
 |---|---|---|
-| CorbolPad | *File → Apri in* | apre il file della scheda in un'altra app Corbol |
+| CorbolPad | *File → Apri in* | apre il file della scheda in un'altra app Corbol; uno spartito ABC va in CorbolMusic |
 | CorbolPrompt | menu ⋯ → *Apri la cartella in* | apre la cartella della scheda in un'altra app (CorbolImg, ...) |
 | CorbolImg | tasto destro sull'immagine → *Apri in* | apre l'immagine in un'altra app |
-| CorbolSys, CorbolIp | menu → *App Corbol* | avvia le altre app Corbol o le porta davanti |
+| CorbolSys, CorbolIp, CorbolMusic | menu → *App Corbol* | avvia le altre app Corbol o le porta davanti |
 
 Nell'elenco compaiono solo le app installate che sanno aprire quel file. Se l'app è già aperta, il file si apre lì (in una scheda nuova); se è chiusa, si avvia.
 
@@ -18,6 +18,7 @@ Nell'elenco compaiono solo le app installate che sanno aprire quel file. Se l'ap
 In CorbolPad, CorbolPrompt e nell'analisi di CorbolSys l'assistente sa quali altre app Corbol sono installate e può usarle quando glielo chiedi, per esempio:
 - *«apri questo testo in una scheda di CorbolPad»*
 - *«prepara in CorbolPrompt il comando per vedere le cartelle più grandi»*: il comando viene scritto in una scheda nuova ma **non parte**, lo esegui tu con Invio
+- *«apri questa melodia in CorbolMusic»*: il testo ABC diventa un brano in una scheda nuova, con lo spartito
 - *«chiedi a CorbolSys come sta il PC»*, *«com'è la rete?»* (CorbolIp)
 
 Prima di fare qualunque cosa l'app mostra cosa vuole fare l'assistente e chiede **Procedo?**. Il risultato compare nella conversazione e l'assistente lo vede alla domanda successiva.
@@ -30,6 +31,7 @@ Prima di fare qualunque cosa l'app mostra cosa vuole fare l'assistente e chiede 
 | CorbolImg | `open` immagini o cartella · `convert` file o cartelle: convertitore |
 | CorbolSys | `status`: stato del PC in breve · `report`: analisi completa (circa 10 secondi) |
 | CorbolIp | `status`: stato della rete (lo stesso testo di *Copia tutto*) |
+| CorbolMusic | `open` file `.abc` · `abc` titolo, testo ABC: brano nuovo in una scheda |
 
 Tutte rispondono anche a `show` (porta la finestra davanti), `ping` (nome e versione) e `verbs` (i comandi che conosce).
 
