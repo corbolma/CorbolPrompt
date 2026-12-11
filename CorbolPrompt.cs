@@ -1917,7 +1917,28 @@ namespace CorbolPrompt
             string t = null;
             try { t = Clipboard.GetText(); } catch { }
             if (!string.IsNullOrEmpty(t)) cur.View.Paste(t);
+            else if (ClipboardHasImage() && ClaudeRunning(cur)) cur.View.PasteImage();
             cur.View.Focus();
+        }
+
+        static bool ClipboardHasImage()
+        {
+            try { return Clipboard.ContainsImage(); } catch { return false; }
+        }
+
+        // Nella scheda è aperto Claude Code: tra i processi della shell, o (in WSL, o con npm) come comando in corso
+        static bool ClaudeRunning(TermTab tab)
+        {
+            if (tab.Exited) return false;
+            string cmd = null;
+            lock (tab.Term.Sync)
+            {
+                var m = tab.Term.Marks.Count > 0 ? tab.Term.Marks[tab.Term.Marks.Count - 1] : null;
+                if (m != null && !m.Done && m.InputLine >= 0) cmd = tab.Term.CommandText(m);
+            }
+            if (cmd != null && ProcessTree.IsClaudeCommand(cmd)) return true;
+            var pty = tab.Session as PtySession;
+            return pty != null && ProcessTree.Contains(pty.ProcessId, "claude.exe");
         }
 
         void Zoom(int n)

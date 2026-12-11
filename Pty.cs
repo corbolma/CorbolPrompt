@@ -85,6 +85,62 @@ namespace CorbolPrompt
         }
     }
 
+    // I processi figli di una shell
+    static class ProcessTree
+    {
+        // Tra i discendenti del processo ce n'è uno con questo nome
+        public static bool Contains(int root, string exe)
+        {
+            if (root <= 0) return false;
+            var parent = new Dictionary<int, int>();
+            var found = new List<int>();
+            IntPtr snap = CreateToolhelp32Snapshot(2 /* TH32CS_SNAPPROCESS */, 0);
+            if (snap == new IntPtr(-1)) return false;
+            try
+            {
+                var e = new PROCESSENTRY32 { dwSize = Marshal.SizeOf(typeof(PROCESSENTRY32)) };
+                for (bool ok = Process32FirstW(snap, ref e); ok; ok = Process32NextW(snap, ref e))
+                {
+                    parent[e.th32ProcessID] = e.th32ParentProcessID;
+                    if (string.Equals(e.szExeFile, exe, StringComparison.OrdinalIgnoreCase)) found.Add(e.th32ProcessID);
+                }
+            }
+            finally { CloseHandle(snap); }
+            foreach (int f in found)
+            {
+                int pid = f, p;
+                // il limite evita i giri: un numero di processo può essere stato riusato
+                for (int i = 0; i < 64 && parent.TryGetValue(pid, out p) && p != 0; i++)
+                {
+                    if (p == root) return true;
+                    pid = p;
+                }
+            }
+            return false;
+        }
+
+        public static bool IsClaudeCommand(string cmd)
+        {
+            return System.Text.RegularExpressions.Regex.IsMatch(cmd,
+                @"^\s*(&\s*)?(npx\s+(-\S+\s+)*(@anthropic-ai/claude-code\b|claude\b)|[""']?([^\s""']*[\\/])?claude(\.exe|\.cmd|\.ps1)?[""']?(\s|$))",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct PROCESSENTRY32
+        {
+            public int dwSize, cntUsage, th32ProcessID;
+            public IntPtr th32DefaultHeapID;
+            public int th32ModuleID, cntThreads, th32ParentProcessID, pcPriClassBase, dwFlags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szExeFile;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32FirstW(IntPtr snap, ref PROCESSENTRY32 e);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32NextW(IntPtr snap, ref PROCESSENTRY32 e);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    }
+
     class PtySession : ISession
     {
         public event Action<string> Output;

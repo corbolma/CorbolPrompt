@@ -244,7 +244,7 @@ Il menu resta aperto mentre sposti il mouse: si chiude scegliendo una voce, clic
 | Ctrl+Maiusc+T / Ctrl+Maiusc+W | nuova scheda / chiude la scheda |
 | Ctrl+Tab / Ctrl+Maiusc+Tab | scheda successiva / precedente |
 | Ctrl+C (con selezione), Ctrl+Maiusc+C | copia |
-| Ctrl+V, Ctrl+Maiusc+V | incolla |
+| Ctrl+V, Ctrl+Maiusc+V | incolla; con Claude Code aperto nella scheda anche un'immagine |
 | Ctrl+Maiusc+A | assistente |
 | Ctrl+Maiusc+P | preferiti |
 | Ctrl+Maiusc+G | schede affiancate / una alla volta |

@@ -244,7 +244,7 @@ The menu stays open while you move the mouse: it closes when you choose an item,
 | Ctrl+Shift+T / Ctrl+Shift+W | new tab / close the tab |
 | Ctrl+Tab / Ctrl+Shift+Tab | next / previous tab |
 | Ctrl+C (with a selection), Ctrl+Shift+C | copy |
-| Ctrl+V, Ctrl+Shift+V | paste |
+| Ctrl+V, Ctrl+Shift+V | paste; with Claude Code running in the tab, an image too |
 | Ctrl+Shift+A | assistant |
 | Ctrl+Shift+P | favorites |
 | Ctrl+Shift+G | tabs side by side / one at a time |

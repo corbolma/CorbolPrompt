@@ -22,7 +22,7 @@ La guida completa è la [wiki del progetto](https://github.com/corbolma/CorbolPr
 | Ctrl+Maiusc+T / Ctrl+Maiusc+W | nuova scheda / chiude la scheda |
 | Ctrl+Tab / Ctrl+Maiusc+Tab | scheda successiva / precedente |
 | Ctrl+C con testo selezionato | copia (senza selezione interrompe il comando) |
-| Ctrl+V, tasto destro → Incolla | incolla |
+| Ctrl+V, tasto destro → Incolla | incolla; con Claude Code aperto nella scheda anche un'immagine |
 | Ctrl+Maiusc+A | assistente |
 | Ctrl+Maiusc+P | preferiti |
 | Ctrl+Maiusc+Z | file cambiati dall'ultimo comando, con Annulla |

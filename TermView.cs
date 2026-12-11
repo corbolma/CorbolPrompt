@@ -1426,6 +1426,10 @@ namespace CorbolPrompt
             PasteRaw(text);
         }
 
+        // Immagine negli appunti: si manda Alt+V, il tasto con cui Claude Code su Windows la prende da sé.
+        // Solo in questa scheda, anche con "scrivi in tutte": nelle altre Alt+V potrebbe voler dire altro.
+        public void PasteImage() { SendRaw("\x1bv"); }
+
         void PasteRaw(string text)
         {
             bool bracketed;
