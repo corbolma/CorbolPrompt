@@ -976,6 +976,18 @@ namespace CorbolPrompt
         volatile LincePage sentPage;    // l'ultima pagina mandata con «lisp» da WebLince: la legge (sent-page)
 
         // WebLince, comando lisp: la pagina in *pagina* nella scheda Lisp (la prima aperta, o una nuova), mostrata in breve
+        // estrai di WebLince: il codice parte nella scheda Lisp (la pagina resta disponibile con (sent-page))
+        void SendCodeToLisp(TermTab from, LincePage p, string code)
+        {
+            sentPage = p;
+            var target = Tabs.FirstOrDefault(x => x.Shell.IsLisp && !x.Exited) ?? NewTab(ShellInfo.Find("lisp"), from != null && Tabs.Contains(from) ? from.Cwd : null);
+            if (target.Exited) Restart(target);
+            Activate(target);
+            Activate();
+            target.View.SendInput(code + "\r");
+            target.View.Focus();
+        }
+
         void SendPageToLisp(TermTab from, LincePage p)
         {
             sentPage = p;
@@ -1160,6 +1172,8 @@ namespace CorbolPrompt
                 lince.TableHook = (data, title) => { try { BeginInvoke((Action)(() => ShowTableData(tab, data, title))); } catch { } };
                 // lisp: la pagina mostrata va alla scheda Lisp come *pagina*
                 lince.LispHook = p => { try { BeginInvoke((Action)(() => SendPageToLisp(tab, p))); } catch { } };
+                // estrai: (ai-scrape ...) nella scheda Lisp
+                lince.LispCodeHook = (p, code) => { try { BeginInvoke((Action)(() => SendCodeToLisp(tab, p, code))); } catch { } };
                 // agente: la risposta finale nella conversazione della scheda, con i comandi da eseguire con un clic
                 lince.AgentDoneHook = (task, answer) => { try { BeginInvoke((Action)(() => ShowAgentAnswer(tab, task, answer))); } catch { } };
                 // agente: ogni sito nuovo lo apre solo se l'utente dice sì (l'agente aspetta la risposta)

@@ -1466,6 +1466,71 @@ namespace CorbolPrompt
             return v is string && ((string)v).Length == 0;
         }
 
+        // Per l'IA, in inglese: com'è fatta la pagina dal punto di vista dei dati (pagina JavaScript, blocchi di dati
+        // con la loro forma e le chiavi come le dà il Lisp, sorgenti dei dati). Il campione del primo elemento è
+        // contenuto del web: lo segna chi chiama, mettendolo tra i marcatori della pagina. "" se non c'è niente da dire.
+        public static string Describe(LincePage p, IList<ApiRef> api, int room)
+        {
+            var sb = new StringBuilder();
+            if (p.LooksJs) sb.Append("The page is built by JavaScript: its HTML has little or no text, the content comes from the data below.\n");
+            if (p.Data.Count > 0)
+            {
+                sb.Append("Hidden data in the page's scripts: (web-data \"").Append(p.Url).Append("\") returns one (:kind :name :data) row per block, in this order; ")
+                  .Append("for the page the user is reading also (getf (sent-page) :data). JSON keys become kebab-case keywords (pageProps -> :page-props, @type -> :type, price_EUR -> :price-eur); objects are plists, arrays are lists.\n");
+                for (int i = 0; i < p.Data.Count && sb.Length < room; i++)
+                {
+                    var d = p.Data[i];
+                    sb.Append("block ").Append(i + 1).Append(" (nth ").Append(i).Append("): kind ").Append(d.Kind).Append(d.Name.Length > 0 ? ", name " + d.Name : "")
+                      .Append(", ").Append(d.Json.Length).Append(" characters\n");
+                    var top = d.Value as Dictionary<string, object>;
+                    if (top != null) sb.Append("  top keys: ").Append(string.Join(" ", top.Keys.Take(30).Select(k => ":" + Interp.KebabCase(k)))).Append('\n');
+                    var paths = new List<string>();
+                    Shapes(d.Value, "", paths, 0);
+                    foreach (var line in paths.Take(25))
+                    {
+                        if (sb.Length > room) break;
+                        sb.Append("  ").Append(line).Append('\n');
+                    }
+                }
+            }
+            if (api != null && api.Count > 0)
+            {
+                sb.Append("Data sources: addresses written in the page's JavaScript (found by (web-api \"").Append(p.Url).Append("\"); not checked, some want parameters or a login; read one with (http-json \"address\")):\n");
+                foreach (var r in api.Take(30))
+                {
+                    if (sb.Length > room) break;
+                    sb.Append("  ").Append(r.Url).Append(" — ").Append(r.Kind).Append(", in ").Append(r.From).Append('\n');
+                }
+            }
+            else if (p.Scripts.Count > 0 && p.Api == null && (p.LooksJs || p.Data.Count == 0))
+                sb.Append("Data sources: not searched yet; (web-api \"").Append(p.Url).Append("\") finds the addresses the page's JavaScript calls.\n");
+            return sb.ToString();
+        }
+
+        // Le liste di oggetti dentro un dato: percorso (con le chiavi del Lisp), quanti elementi, chiavi del primo, un campione
+        static void Shapes(object v, string path, List<string> into, int depth)
+        {
+            if (depth > 12 || into.Count >= 25) return;
+            var d = v as Dictionary<string, object>;
+            if (d != null)
+            {
+                foreach (var kv in d) Shapes(kv.Value, path + " :" + Interp.KebabCase(kv.Key), into, depth + 1);
+                return;
+            }
+            var a = v as object[];
+            if (a == null || a.Length == 0) return;
+            var first = a.FirstOrDefault(x => x is Dictionary<string, object>) as Dictionary<string, object>;
+            if (first != null)
+            {
+                string sample = Ser.Serialize(first);
+                if (sample.Length > 300) sample = sample.Substring(0, 299) + "…";
+                into.Add("path" + (path.Length > 0 ? path : " (the data itself)") + " -> list of " + a.Length + " objects with keys " + string.Join(" ", first.Keys.Take(20).Select(k => ":" + Interp.KebabCase(k)))
+                    + "; first: " + sample);
+                Shapes(first, path + " [each]", into, depth + 1);
+            }
+            else if (a[0] is object[]) Shapes(a[0], path + " [each]", into, depth + 1);
+        }
+
         // Da dove cominciare a mostrare: di __NEXT_DATA__ interessa props.pageProps (il resto è il motore di Next.js)
         public static object ShownValue(PageData d, out string from)
         {

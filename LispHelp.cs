@@ -66,6 +66,7 @@ declaim &rest declarations
 ask question &optional data
 ask-data request &optional data &key fields
 ai-source name
+ai-scrape url what
 why
 json-parse text
 json-encode data &key pretty

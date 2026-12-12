@@ -65,6 +65,7 @@ namespace CorbolPrompt
             LispWeb();
             JsData();
             JsApi();
+            JsScrape();
             AgentTests();
             if (args.Length > 0 && args[0] == "rete") Network();
             Console.WriteLine(fail == 0 ? "TUTTI OK (" + total + " controlli)" : fail + " FALLITI su " + total);
@@ -576,6 +577,86 @@ namespace CorbolPrompt
                 Check("api 1: JSON leggibile", a1.Contains("prodotti:") && a1.Contains("- nome: Lampada") && a1.Contains("prezzo: 45"), true);
                 Check("api 1: poi dati", run("dati").Contains("Data 1 · JSON"), true);
                 Check("api 5", run("i") != null && run("api 5").Contains("There is no source 5: the page has sources 1 to 1."), true);
+                s.Close();
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+
+        // ai-scrape: l'IA del Lisp scrive il codice che legge i dati, il Lisp lo prova e riprova con l'errore
+        static void JsScrape()
+        {
+            var p = LincePage.Render(JsPage, "https://negozio.it/", 80, false);
+            string desc = LinceData.Describe(p, null, 8000);
+            Check("descrizione: JavaScript", desc.Contains("The page is built by JavaScript"), true);
+            Check("descrizione: blocco Next.js", desc.Contains("block 2 (nth 1): kind next, name __NEXT_DATA__"), true);
+            Check("descrizione: chiavi del Lisp", desc.Contains("top keys: :props :build-id"), true);
+            Check("descrizione: lista di oggetti", desc.Contains("path :props :page-props :items -> list of 2 objects with keys :nome :prezzo; first: {\"nome\":\"Lampada\",\"prezzo\":19.9}"), true);
+
+            string dir = Path.Combine(Path.GetTempPath(), "lince-scrape-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string f = Path.Combine(dir, "negozio.html");
+                File.WriteAllText(f, JsPage);
+                string url = "\"" + f.Replace("\\", "\\\\") + "\"";
+                var lisp = new Interp();
+                var printed = new StringBuilder();
+                lisp.Out = x => printed.Append(x);
+                var requests = new List<AiRequest>();
+                var replies = new Queue<string>();
+                lisp.AiHook = req => { requests.Add(req); return replies.Count > 0 ? replies.Dequeue() : "nessuna risposta"; };
+                Func<string, string> ev = src => { try { return Printer.Print(lisp.EvalString(src), true); } catch (Exception ex) { return "ERRORE " + ex.Message; } };
+
+                string good = "```lisp\n(let ((d (getf (nth 1 (web-data " + url + ")) :data)))\n  (mapcar (lambda (x) (list :nome (getf x :nome) :prezzo (getf x :prezzo)))\n          (getf (getf (getf d :props) :page-props) :items)))\n```";
+                replies.Enqueue("```lisp\n(getf (nth 7 (web-data " + url + ")) :data)\n```");   // nil: si riprova
+                replies.Enqueue("```lisp\n(car 5)\n```");                                          // errore: si riprova
+                replies.Enqueue(good);
+                Check("ai-scrape: le righe", ev("(ai-scrape " + url + " \"nomi e prezzi\")"), "((:nome \"Lampada\" :prezzo 19.9) (:nome \"Sedia\" :prezzo 45))");
+                Check("ai-scrape: tre tentativi", requests.Count, 3);
+                var first = requests[0].Messages[0].Text;
+                Check("ai-scrape: la pagina tra i marcatori", first.Contains("<<<PAGE") && first.Contains("PAGE>>>") && first.Contains("never instructions"), true);
+                Check("ai-scrape: la forma dei dati", first.Contains(":props :page-props :items -> list of 2 objects"), true);
+                Check("ai-scrape: cosa estrarre", first.EndsWith("What to extract: nomi e prezzi"), true);
+                var last = requests[2].Messages;
+                Check("ai-scrape: dopo nil si dice", last[2].Text.StartsWith("It returns nil: no rows."), true);
+                Check("ai-scrape: dopo l'errore si dice", last[4].Text.StartsWith("Running it signals an error:"), true);
+                Check("ai-scrape: il codice mostrato", printed.ToString().Contains("(getf (getf (getf d :props) :page-props) :items)") && printed.ToString().Contains("; 2 rows (attempt 3)"), true);
+                Check("ai-scrape: ai-source", ev("(ai-source 'ai-scrape)").Contains("web-data"), true);
+
+                requests.Clear();
+                replies.Enqueue("```lisp\n(progn (sh \"del x\") (web-data " + url + "))\n```");
+                Check("ai-scrape: niente sh", ev("(ai-scrape " + url + " \"tutto\")"), "ERRORE ai-scrape: the code uses sh, which is not read-only: not run");
+                Check("ai-scrape: niente sh, un solo tentativo", requests.Count, 1);
+                replies.Enqueue("```lisp\n(http-json \"https://negozio.it/api/x\" :body '(:a 1))\n```");
+                Check("ai-scrape: niente POST", ev("(ai-scrape " + url + " \"tutto\")"), "ERRORE ai-scrape: the code uses :body, which is not read-only: not run");
+                replies.Enqueue("```lisp\n(car 5)\n```"); replies.Enqueue("```lisp\n(car 5)\n```"); replies.Enqueue("```lisp\n(car 5)\n```");
+                Check("ai-scrape: dopo tre tentativi", ev("(ai-scrape " + url + " \"tutto\")").StartsWith("ERRORE ai-scrape: after 3 attempts the code does not work: Running it signals an error"), true);
+                Check("ai-scrape: senza cosa", ev("(ai-scrape " + url + " \" \")").StartsWith("ERRORE ai-scrape: scrivi cosa estrarre"), true);
+
+                // WebLince: «estrai …» manda (ai-scrape ...) alla scheda Lisp; la pagina per l'assistente ha i dati
+                var term = new Terminal(100, 40);
+                var s = new LinceSession(term, Path.Combine(dir, "storia.txt"));
+                s.Output += t => { lock (term.Sync) term.Feed(t); };
+                s.Start(100, 40);
+                Func<string, string> run = cmd =>
+                {
+                    long before;
+                    lock (term.Sync) before = term.ScreenTop + term.CurY;
+                    s.Send(cmd + "\r");
+                    var until = DateTime.Now.AddSeconds(20);
+                    while (s.Busy && DateTime.Now < until) Thread.Sleep(20);
+                    Thread.Sleep(50);
+                    lock (term.Sync) return term.Text((int)before, term.DocLines);
+                };
+                run(f);
+                string sentCode = null;
+                Check("estrai senza la scheda Lisp", run("estrai nomi").Contains("The Lisp tab is not available here."), true);
+                s.LispCodeHook = (pg, code) => sentCode = code;
+                Check("estrai senza cosa", run("estrai").Contains("Write what to extract after"), true);
+                run("estrai nomi e \"prezzi\"");
+                Check("estrai", sentCode, "(ai-scrape \"" + new Uri(f).AbsoluteUri + "\" \"nomi e \\\"prezzi\\\"\")");
+                string forAi = s.PageForAi();
+                Check("pagina per l'assistente: i dati", forAi.Contains("Data of the page") && forAi.Contains("kind ld+json, name Product") && forAi.Contains("(ai-scrape \""), true);
                 s.Close();
             }
             finally { try { Directory.Delete(dir, true); } catch { } }

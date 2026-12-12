@@ -566,8 +566,20 @@ $r = @($r | ForEach-Object { if ($null -eq $_) { return }; if (__cpRaw $_) { $c 
             return f;
         }
 
+        // Durante ai-scrape le pagine lette si tengono, così il codice scritto dall'IA non le riscarica a ogni chiamata
+        Dictionary<string, LincePage> webCache;
+
         // Scarica e legge la pagina in un altro thread, così Ctrl+C la interrompe
         LincePage WebRun(string url, bool whole)
+        {
+            LincePage cached;
+            if (webCache != null && webCache.TryGetValue(url + (whole ? "|all" : "|main"), out cached)) return cached;
+            var page = WebRunFetch(url, whole);
+            if (webCache != null) webCache[url + (whole ? "|all" : "|main")] = page;
+            return page;
+        }
+
+        LincePage WebRunFetch(string url, bool whole)
         {
             LinceFetch f = null;
             HttpWebRequest req = null;
