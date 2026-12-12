@@ -42,6 +42,12 @@ namespace CorbolPrompt
         // Le sole funzioni «di sistema» che il codice di ai-scrape può usare: leggono pagine e dati, non cambiano niente
         static readonly HashSet<string> scrapeFns = new HashSet<string> { "web-text", "web-links", "web-tables", "web-table", "web-page", "web-data", "web-api", "http-get", "http-json" };
 
+        // Tolte dall'interprete del recinto di ai-scrape, oltre a systemFns: tutto quello che legge dati locali o della sessione
+        // (file, cartelle, variabili d'ambiente, appunti, output delle schede) o che trasforma testo in codice
+        static readonly string[] scrapeDenied = { "read-file", "read-lines", "read-json", "ls", "directory", "probe-file", "file-exists-p", "directory-p", "file-size",
+            "getenv", "symbol-value", "symbol-function", "read-from-string", "read", "read-line", "read-char", "unread-char", "make-string-input-stream",
+            "ai-defun-fn", "ai-source" };
+
         void AiBuiltins()
         {
             Def("ask", 1, -1, a =>
@@ -170,7 +176,8 @@ namespace CorbolPrompt
                 if (problem == null)
                 {
                     var used = forms.SelectMany(UsedSymbols).ToList();
-                    var bad = used.Where(x => systemFns.Contains(x.Name) && !scrapeFns.Contains(x.Name)).Select(x => x.Name).Distinct().ToList();
+                    var bad = used.Where(x => (systemFns.Contains(x.Name) || scrapeDenied.Contains(x.Name)) && !scrapeFns.Contains(x.Name) && x.Name != "read" && x.Name != "every")
+                                  .Select(x => x.Name).Distinct().ToList();
                     if (used.Any(x => x.Name == ":body")) bad.Add(":body");
                     if (RepeatingEvery(new Cons(Intern("progn"), ToList(forms, null)))) bad.Add("every");
                     if (bad.Count > 0)
@@ -181,9 +188,9 @@ namespace CorbolPrompt
                         throw new LispError("ai-scrape: " + L.F("il codice usa {0}, che non è solo lettura: non l'ho eseguito", "the code uses {0}, which is not read-only: not run", string.Join(" ", bad)));
                     }
                     object result = null;
-                    try { foreach (var f in forms) result = Eval(f, Global); }
-                    catch (LispError e) { ResetDepth(); problem = "Running it signals an error: " + e.Message; }
-                    catch (InvalidCastException) { ResetDepth(); problem = "Running it signals an error: a value of the wrong type (for example a number where a list is needed)."; }
+                    try { result = RunInSandbox(code, page); }
+                    catch (LispError e) { problem = "Running it signals an error: " + e.Message; }
+                    catch (InvalidCastException) { problem = "Running it signals an error: a value of the wrong type (for example a number where a list is needed)."; }
                     if (problem == null)
                     {
                         if (result == null) problem = "It returns nil: no rows. Look again at where the data is (paths and keywords listed in the page info).";
@@ -205,6 +212,42 @@ namespace CorbolPrompt
             FreshLine();
             if (code != null) Write("\x1b[2m" + code.TrimEnd() + "\x1b[0m\n");
             throw new LispError("ai-scrape: " + L.F("dopo {0} tentativi il codice non va: {1}", "after {0} attempts the code does not work: {1}", AiDefunAttempts, lastProblem));
+        }
+
+        // Il codice di ai-scrape gira in un interprete nuovo: senza le variabili e le funzioni della sessione, senza le funzioni
+        // che leggono dati locali, e con i soli indirizzi dello stesso sito della pagina. Anche se il testo della pagina inganna
+        // il modello, il codice non ha niente da portare fuori e nessun altro posto dove mandarlo.
+        // Il risultato torna come dati (stampato e riletto), con i simboli di questo interprete.
+        object RunInSandbox(string code, LincePage page)
+        {
+            var sub = new Interp();
+            foreach (var name in systemFns.Concat(scrapeDenied))
+                if (!scrapeFns.Contains(name)) sub.Intern(name).Function = null;
+            sub.webCache = webCache;
+            sub.Out = s => Write(s);
+            Uri pageUri = new Uri(page.Url);
+            string pageDir = pageUri.IsFile ? System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(pageUri.LocalPath)) + "\\" : null;
+            sub.WebAllow = u =>
+            {
+                Uri x;
+                if (!Uri.TryCreate(u, UriKind.Absolute, out x)) return false;
+                if (pageDir != null) return x.IsFile && System.IO.Path.GetFullPath(x.LocalPath).StartsWith(pageDir, StringComparison.OrdinalIgnoreCase);
+                return (x.Scheme == "http" || x.Scheme == "https") && LinceApi.SameSite(x, pageUri);
+            };
+            bool done = false;
+            var watcher = new Thread(() => { while (!done) { if (Interrupt) sub.Interrupt = true; Thread.Sleep(50); } }) { IsBackground = true };
+            watcher.Start();
+            object result = null;
+            try
+            {
+                var rd = new Reader(sub, code);
+                for (var f = rd.Read(); f != Reader.Eof; f = rd.Read()) result = sub.Eval(f, sub.Global);
+            }
+            finally { done = true; }
+            if (Interrupt) throw new LispInterrupted();
+            string printed = Printer.Print(result, true);
+            try { return new Reader(this, printed).Read(); }
+            catch (LispError) { throw new LispError("the result is not plain data (lists, plists, strings, numbers): " + Shorten(printed, 120)); }
         }
 
         // ---------- ai-defun ----------

@@ -57,7 +57,8 @@ namespace CorbolPrompt
 
             // ---- web ----
             // (http-get url [:headers (:accept "text/csv")] [:timeout 30]) → il testo della risposta
-            Def("http-get", 1, -1, a => Http("GET", Str(a[0]), null, KeyArg(a, 1, ":headers", null), KeyArg(a, 1, ":timeout", null)));
+            // il testo arriva senza caratteri di controllo (ESC...), come le pagine di WebLince
+            Def("http-get", 1, -1, a => HtmlDoc.Clean(Http("GET", Str(a[0]), null, KeyArg(a, 1, ":headers", null), KeyArg(a, 1, ":timeout", null))));
             // (http-post url corpo ...): un corpo che non è una stringa va come JSON
             Def("http-post", 2, -1, a => Http("POST", Str(a[0]), a[1], KeyArg(a, 2, ":headers", null), KeyArg(a, 2, ":timeout", null)));
             // (http-json url [:body dato] ...): la risposta letta come json-parse; con :body è una POST
@@ -65,7 +66,7 @@ namespace CorbolPrompt
             {
                 var body = KeyArg(a, 1, ":body", null);
                 string text = Http(body != null ? "POST" : "GET", Str(a[0]), body, KeyArg(a, 1, ":headers", null), KeyArg(a, 1, ":timeout", null), true);
-                return new JsonReader(this, text).ReadAll();
+                return CleanStrings(new JsonReader(this, text).ReadAll());
             });
 
             // ---- ripetere ----
@@ -174,6 +175,7 @@ namespace CorbolPrompt
             Uri uri;
             if (!Uri.TryCreate(url, UriKind.Absolute, out uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
                 throw new LispError("http: indirizzo non valido (serve http:// o https://): " + url);
+            CheckAllowed(uri.AbsoluteUri);
             byte[] data = null;
             string contentType = null;
             if (body != null)

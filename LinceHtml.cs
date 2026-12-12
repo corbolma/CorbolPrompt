@@ -98,6 +98,7 @@ namespace CorbolPrompt
 
         public static HNode Parse(string html)
         {
+            html = Clean(html);
             var root = new HNode { Tag = "#root" };
             var stack = new List<HNode> { root };
             int i = 0, n = html.Length;
@@ -266,8 +267,24 @@ namespace CorbolPrompt
         public static string Decode(string s)
         {
             if (s.IndexOf('&') < 0) return s;
-            try { return WebUtility.HtmlDecode(s); } catch { return s; }
+            try { return Clean(WebUtility.HtmlDecode(s)); } catch { return s; }
         }
+
+        // Senza i caratteri di controllo (ESC, BEL, C1 come 0x9B...): il testo del web non deve poter comandare il terminale
+        // (titolo, colori, cursore, cartella corrente, segni dei comandi). Restano a capo, ritorno e tabulazione.
+        public static string Clean(string s)
+        {
+            if (s == null) return null;
+            int i = 0;
+            while (i < s.Length && !IsBad(s[i])) i++;
+            if (i == s.Length) return s;
+            var sb = new StringBuilder(s.Length);
+            sb.Append(s, 0, i);
+            for (; i < s.Length; i++) if (!IsBad(s[i])) sb.Append(s[i]);
+            return sb.ToString();
+        }
+
+        static bool IsBad(char c) { return (c < 0x20 && c != '\n' && c != '\r' && c != '\t') || (c >= 0x7F && c <= 0x9F); }
 
         static readonly Regex Spaces = new Regex(@"[\s ]+");
         public static string Collapse(string s) { return Spaces.Replace(s, " ").Trim(); }
@@ -336,6 +353,7 @@ namespace CorbolPrompt
         public static LincePage RenderText(string text, string url, int width)
         {
             var page = new LincePage { Url = url, Title = url };
+            text = HtmlDoc.Clean(text);
             foreach (var raw in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
             {
                 string line = raw.Replace("\t", "    ");
@@ -1574,7 +1592,7 @@ namespace CorbolPrompt
                 foreach (var kv in d)
                 {
                     if (Noise.Contains(kv.Key) || Empty(kv.Value)) continue;
-                    if (!Item(indent, "\x1b[36m" + kv.Key + ":\x1b[0m", kv.Value, lines, width, max, ref full, depth)) return;
+                    if (!Item(indent, "\x1b[36m" + HtmlDoc.Clean(kv.Key) + ":\x1b[0m", kv.Value, lines, width, max, ref full, depth)) return;
                 }
                 return;
             }
@@ -1630,7 +1648,7 @@ namespace CorbolPrompt
             if (v is bool) return (bool)v ? "true" : "false";
             if (v is string)
             {
-                string s = Regex.Replace((string)v, @"\s+", " ").Trim();
+                string s = Regex.Replace(HtmlDoc.Clean((string)v), @"\s+", " ").Trim();
                 int lim = Math.Max(40, room);
                 return s.Length > lim ? s.Substring(0, lim - 1) + "…" : s;
             }
@@ -1748,7 +1766,7 @@ namespace CorbolPrompt
         }
 
         // Stesso sito: lo stesso host o lo stesso dominio (www.esempio.it e static.esempio.it)
-        static bool SameSite(Uri u, Uri page)
+        public static bool SameSite(Uri u, Uri page)
         {
             if (u.Scheme != "http" && u.Scheme != "https" && !u.IsFile) return false;
             if (string.Equals(u.Host, page.Host, StringComparison.OrdinalIgnoreCase)) return true;

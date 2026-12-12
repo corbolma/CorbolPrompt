@@ -540,17 +540,28 @@ $r = @($r | ForEach-Object { if ($null -eq $_) { return }; if (__cpRaw $_) { $c 
         readonly CookieContainer webCookies = new CookieContainer();
 
         // Un indirizzo come lo scriverebbe l'utente in Lince: con o senza https://, o un file .html
+        // Nel recinto di ai-scrape: gli indirizzi che il codice può aprire (null = tutti)
+        public Func<string, bool> WebAllow;
+
+        void CheckAllowed(string url)
+        {
+            if (WebAllow != null && !WebAllow(url))
+                throw new LispError("ai-scrape: " + L.F("indirizzo fuori dal sito della pagina, non aperto: {0}", "address outside the page's site, not opened: {0}", url));
+        }
+
         LincePage WebLoad(string input, bool whole)
         {
             string url = input.Trim();
             if (!Regex.IsMatch(url, @"^(https?|file)://", RegexOptions.IgnoreCase))
-                url = Regex.IsMatch(url, @"^[a-zA-Z]:[\\/]|^\.{0,2}[\\/]") || System.IO.File.Exists(FullPath(url)) ? new Uri(FullPath(url)).AbsoluteUri : "https://" + url;
+                url = Regex.IsMatch(url, @"^[a-zA-Z]:[\\/]|^\.{0,2}[\\/]") || (WebAllow == null && System.IO.File.Exists(FullPath(url))) ? new Uri(FullPath(url)).AbsoluteUri : "https://" + url;
+            CheckAllowed(url);
             return WebRun(url, whole);
         }
 
         // Scarica in un altro thread, così Ctrl+C lo interrompe (null se interrotto)
         LinceFetch WebFetch(string url)
         {
+            CheckAllowed(url);
             LinceFetch f = null;
             HttpWebRequest req = null;
             var lk = new object();
@@ -622,7 +633,22 @@ $r = @($r | ForEach-Object { if ($null -eq $_) { return }; if (__cpRaw $_) { $c 
         object WebData(LincePage p)
         {
             return ToList(p.Data.Select(d => (object)ToList(new List<object> { Intern(":kind"), d.Kind, Intern(":name"), d.Name,
-                Intern(":data"), new JsonReader(this, d.Json).ReadAll() }, null)).ToList(), null);
+                Intern(":data"), CleanStrings(new JsonReader(this, d.Json).ReadAll()) }, null)).ToList(), null);
+        }
+
+        // Le stringhe di un dato letto dal web, senza i caratteri di controllo (vedi HtmlDoc.Clean); le liste si cambiano sul posto
+        public static object CleanStrings(object o)
+        {
+            var s = o as string;
+            if (s != null) return HtmlDoc.Clean(s);
+            for (var c = o as Cons; c != null; c = c.Cdr as Cons)
+            {
+                c.Car = CleanStrings(c.Car);
+                if (c.Cdr is string) c.Cdr = HtmlDoc.Clean((string)c.Cdr);
+            }
+            var arr = o as object[];
+            if (arr != null) for (int i = 0; i < arr.Length; i++) arr[i] = CleanStrings(arr[i]);
+            return o;
         }
 
         object SearchResults(LincePage p)
