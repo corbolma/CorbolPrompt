@@ -943,10 +943,14 @@ namespace CorbolPrompt
         {
             if (!Tabs.Contains(t)) return false;
             if (url.Length > 300) url = url.Substring(0, 300) + "…";
+            // un nome con lettere di altri alfabeti: si mostra la forma xn--, che non si confonde con un sito vero
+            string seen = LinceSession.Lookalike(site);
+            string warn = seen == null ? "" : "\n\n" + L.F("⚠ Attenzione: il nome contiene lettere di altri alfabeti. Si legge «{0}», ma è un sito diverso da quello con le lettere latine: può essere un sito che imita un altro.",
+                "⚠ Warning: the name has letters from other alphabets. It reads “{0}”, but it is a different site from the one with Latin letters: it may be a site that imitates another.", seen);
             var r = MessageBox.Show(this,
                 L.F("L'agente di WebLince vuole aprire un sito nuovo:\n\n{0}\n\nIndirizzo completo:\n{1}\n\nSe dici sì, per questo compito potrà aprire altre pagine dello stesso sito senza chiedere. Se l'indirizzo contiene parole o dati che non ti aspetti, di' no.",
-                    "The WebLince agent wants to open a new site:\n\n{0}\n\nFull address:\n{1}\n\nIf you say yes, for this task it can open other pages of the same site without asking. If the address contains words or data you do not expect, say no.", site, url),
-                L.T("WebLince · agente", "WebLince · agent"), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+                    "The WebLince agent wants to open a new site:\n\n{0}\n\nFull address:\n{1}\n\nIf you say yes, for this task it can open other pages of the same site without asking. If the address contains words or data you do not expect, say no.", site, url) + warn,
+                L.T("WebLince · agente", "WebLince · agent"), MessageBoxButtons.YesNo, seen == null ? MessageBoxIcon.Question : MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
             return r == DialogResult.Yes;
         }
 
@@ -2125,11 +2129,24 @@ namespace CorbolPrompt
             input.Focus();
         }
 
+        // Il riquadro rileva anche i link file:, \\server e simili: una risposta (magari spinta da una pagina letta) potrebbe
+        // avviare un programma con un clic. Si aprono solo indirizzi web e di posta.
+        public static bool IsWebLink(string link)
+        {
+            Uri u;
+            return link != null && Uri.TryCreate(link.Trim(), UriKind.Absolute, out u) && (u.Scheme == "http" || u.Scheme == "https" || u.Scheme == "mailto");
+        }
+
         RichTextBox ChatOf(TermTab t)
         {
             if (t.Chat != null) return t.Chat;
             t.Chat = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = Color.White, Font = new Font("Segoe UI", 9.5f), DetectUrls = true };
-            t.Chat.LinkClicked += (s, e) => { try { Process.Start(e.LinkText); } catch { } };
+            t.Chat.LinkClicked += (s, e) =>
+            {
+                string link = (e.LinkText ?? "").Trim();
+                if (link.StartsWith("www.", StringComparison.OrdinalIgnoreCase)) link = "http://" + link;
+                if (IsWebLink(link)) try { Process.Start(new ProcessStartInfo(link) { UseShellExecute = true }); } catch { }
+            };
             chatHost.Controls.Add(t.Chat);
             Welcome(t);
             return t.Chat;
@@ -2283,7 +2300,8 @@ namespace CorbolPrompt
                 target = ShellTabFor(block.Lang);
             if (target.Exited) Restart(target);
             Activate(target);
-            string code = block.Code.Replace("\r\n", "\n");
+            // niente caratteri di controllo nella shell (ESC, Ctrl+C...): il comando parte com'è scritto nel riquadro
+            string code = LinceSession.CleanAi(block.Code);
             if (execute) target.View.SendInput(code.Replace("\n", "\r") + "\r");
             else target.View.Paste(code);
             target.View.Focus();

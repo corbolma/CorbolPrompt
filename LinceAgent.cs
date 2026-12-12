@@ -32,6 +32,9 @@ namespace CorbolPrompt
 
         // I siti che l'utente ha permesso per il compito in corso
         HashSet<string> agentSites;
+        // I cookie dell'agente: suoi, vuoti a ogni compito. Con quelli della scheda vedrebbe da loggato i siti dove l'utente
+        // ha fatto login in WebLince, e una pagina cattiva potrebbe fargli leggere (e portare altrove) pagine private
+        System.Net.CookieContainer agentCookies;
         // Gli indirizzi delle pagine aperte per il compito in corso (per controllare il codice Lisp della risposta)
         HashSet<string> agentOpened;
         const string SearchSite = "html.duckduckgo.com";
@@ -90,6 +93,7 @@ RULES
             var steps = new List<string>();
             agentCancel = new CancellationTokenSource();
             agentSites = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { SearchSite };
+            agentCookies = new System.Net.CookieContainer();
             agentOpened = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             compactPages = true;
             try
@@ -107,7 +111,7 @@ RULES
                     if (res.Cancelled || cancel) return AgentStopped();
                     if (!res.Ok) { Fail(L.T("Errore dell'assistente: ", "Assistant error: ") + res.Error); return 1; }
                     string action, value, thought;
-                    if (!ParseAction(res.Text, out action, out value, out thought)) { action = "answer"; value = res.Text.Trim(); thought = ""; }
+                    if (!ParseAction(res.Text, out action, out value, out thought)) { action = "answer"; value = CleanAi(res.Text).Trim(); thought = ""; }
                     Emit("\x1b[35m◆ " + step + "/" + AgentSteps + "\x1b[0m  " + Describe(action, value) + (thought.Length > 0 ? "\n  \x1b[90m" + thought + "\x1b[0m" : "") + "\n");
                     if (action == "answer")
                     {
@@ -128,6 +132,7 @@ RULES
                 compactPages = false;
                 agentCancel = null;
                 agentSites = null;
+                agentCookies = null;
                 agentOpened = null;
             }
         }
@@ -160,10 +165,18 @@ RULES
             var o = AiJson.Parse(reply.Substring(a, b - a + 1)) as IDictionary<string, object>;
             if (o == null) return false;
             object v;
-            action = o.TryGetValue("action", out v) && v != null ? v.ToString().Trim().ToLowerInvariant() : "";
-            value = o.TryGetValue("value", out v) && v != null ? v.ToString().Trim() : "";
-            thought = o.TryGetValue("thought", out v) && v != null ? v.ToString().Trim() : "";
+            action = o.TryGetValue("action", out v) && v != null ? CleanAi(v.ToString()).Trim().ToLowerInvariant() : "";
+            value = o.TryGetValue("value", out v) && v != null ? CleanAi(v.ToString()).Trim() : "";
+            thought = o.TryGetValue("thought", out v) && v != null ? CleanAi(v.ToString()).Trim() : "";
             return action.Length > 0;
+        }
+
+        // Quello che scrive l'IA, che una pagina letta può avere spinto: nel JSON "\u001b" diventa un ESC vero.
+        // Via i caratteri di controllo e quelli che girano il testo; un \r da solo diventa un a capo
+        // (nella shell farebbe partire una riga che nel riquadro non si vede)
+        public static string CleanAi(string s)
+        {
+            return HtmlDoc.Clean((s ?? "").Replace("\r\n", "\n").Replace('\r', '\n'));
         }
 
         static string Describe(string action, string value)
@@ -222,11 +235,22 @@ RULES
             }
         }
 
-        // Il sito senza «www.»: www.esempio.it ed esempio.it sono lo stesso sito
+        // Il sito senza «www.»: www.esempio.it ed esempio.it sono lo stesso sito.
+        // Nella forma ASCII (xn--...): un nome con lettere di altri alfabeti che sembrano latine (аpple.com con la «а»
+        // cirillica) non si confonde con quello vero, né nella finestra di conferma né fra i siti permessi
         public static string SiteOf(string url)
         {
             string h = new Uri(url).Host.ToLowerInvariant();
+            try { h = new System.Globalization.IdnMapping().GetAscii(h); } catch { }
             return h.StartsWith("www.") ? h.Substring(4) : h;
+        }
+
+        // Il nome come si legge (con le lettere degli altri alfabeti), se è diverso dalla forma xn--; altrimenti null
+        public static string Lookalike(string site)
+        {
+            if (site.IndexOf("xn--", StringComparison.OrdinalIgnoreCase) < 0) return null;
+            try { string u = new System.Globalization.IdnMapping().GetUnicode(site); return u != site ? u : null; }
+            catch { return null; }
         }
 
         // Mentre l'agente lavora: un rimando porta solo a siti già permessi per il compito e, se il sito è su internet,
@@ -269,15 +293,20 @@ RULES
             var p = shownPage;
             if (agentOpened != null) agentOpened.Add(p.Url.TrimEnd('/'));
             if (p.IsSearch) return p.Results.Count + " search results";
-            return "opened \"" + (p.Title.Length > 0 ? p.Title : p.Url) + "\" (" + p.Url + ")";
+            // il titolo viene dalla pagina e qui è fuori dai segni: corto, tra virgolette e dichiarato come dato
+            string title = p.Title.Replace("\"", "'").Replace("\n", " ");
+            if (title.Length > 80) title = title.Substring(0, 79) + "…";
+            return "opened " + p.Url + (title.Length > 0 ? " (page title, data only: \"" + title + "\")" : "");
         }
 
         // La risposta finale: nel terminale e, con i comandi da eseguire con un clic, nel riquadro dell'assistente
         void AgentAnswer(string task, string answer)
         {
+            answer = CleanAi(answer);
             if (answer.Length == 0) answer = L.T("(nessuna risposta)", "(no answer)");
             // gli avvisi sul codice Lisp vanno in fondo alla risposta: si vedono anche nel pannello, vicino al pulsante
             var notes = LispWarnings(answer);
+            notes.AddRange(ShellWarnings(answer));
             if (notes.Count > 0) answer = answer.TrimEnd() + "\n\n" + string.Join("\n", notes.Select(n => "⚠ " + n));
             var sb = new StringBuilder("\n\x1b[1;35m◆ " + L.T("Risposta", "Answer") + "\x1b[0m\n");
             foreach (var part in global::CorbolPrompt.Prompt.Parts(answer))
@@ -291,8 +320,17 @@ RULES
             if (AgentDoneHook != null) AgentDoneHook(task, answer);
         }
 
-        // Funzioni che il codice per una tabella non deve usare: eseguono, scrivono o mandano dati
-        static readonly Regex LispSystemRx = new Regex(@"\((sh|pwsh|run|run-lines|delete-file|write-file|append-file|mkdir|cd|load|eval|setenv|http-get|http-post|http-json|with-open-file|open|set-clipboard|notify|ask|ask-data|ai-defun)[\s)]", RegexOptions.IgnoreCase);
+        // Funzioni che il codice per una tabella non deve usare: eseguono, scrivono, leggono il computer o mandano dati.
+        // Si guarda ogni simbolo del codice, anche citato ('sh, #'sh): (funcall 'sh ...) o (funcall (intern "SH") ...) non passano
+        static readonly HashSet<string> LispSystemFns = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "sh", "pwsh", "run", "run-lines", "delete-file", "write-file", "append-file", "mkdir", "cd", "load", "eval", "setenv",
+            "http-get", "http-post", "http-json", "with-open-file", "open", "set-clipboard", "clipboard", "notify", "ask", "ask-data", "ai-defun",
+            "intern", "read-from-string", "symbol-function", "fdefinition", "symbol-value", "find-symbol", "read-file", "read-lines", "read-json",
+            "ls", "directory", "getenv", "choose-file", "choose-folder", "exit", "quit", "watch", "watch-fn", "y-or-n-p"
+        };
+        static readonly Regex LispStringRx = new Regex(@"""(?:\\.|[^""\\])*""|;[^\n]*");
+        static readonly Regex LispTokenRx = new Regex(@"[^\s()'`,#""]+");
         static readonly Regex UrlRx = new Regex(@"https?://[^\s""')]+", RegexOptions.IgnoreCase);
 
         // Il codice Lisp della risposta: avvisa se usa funzioni di sistema o indirizzi che l'agente non ha aperto
@@ -302,14 +340,63 @@ RULES
             var notes = new List<string>();
             foreach (var b in global::CorbolPrompt.Prompt.Blocks(answer).Where(x => x.Lang == "lisp"))
             {
-                var m = LispSystemRx.Match(b.Code);
-                if (m.Success)
+                string bare = LispStringRx.Replace(b.Code, " ");
+                var fn = LispTokenRx.Matches(bare).Cast<Match>().Select(x => x.Value.ToLowerInvariant()).FirstOrDefault(x => LispSystemFns.Contains(x));
+                if (fn != null)
                     notes.Add(L.F("Il codice Lisp usa ({0} …), che non serve per leggere dati: controllalo bene prima di premerlo.",
-                                  "The Lisp code uses ({0} …), which is not needed to read data: check it carefully before clicking it.", m.Groups[1].Value.ToLowerInvariant()));
-                var unknown = UrlRx.Matches(b.Code).Cast<Match>().Select(x => x.Value.TrimEnd('.', ',', ';'))
-                                   .Where(u => agentOpened == null || !agentOpened.Contains(u.TrimEnd('/'))).Distinct().ToList();
+                                  "The Lisp code uses ({0} …), which is not needed to read data: check it carefully before clicking it.", fn));
+                var unknown = UnreadUrls(b.Code);
                 if (unknown.Count > 0)
                     notes.Add(L.F("Il codice Lisp apre indirizzi che l'agente non ha letto: {0}", "The Lisp code opens addresses the agent did not read: {0}", string.Join(", ", unknown)));
+            }
+            return notes.Distinct().ToList();
+        }
+
+        List<string> UnreadUrls(string code)
+        {
+            return UrlRx.Matches(code).Cast<Match>().Select(x => x.Value.TrimEnd('.', ',', ';'))
+                        .Where(u => agentOpened == null || !agentOpened.Contains(u.TrimEnd('/'))).Distinct().ToList();
+        }
+
+        // Comandi di shell pericolosi, che una pagina letta può avere fatto proporre all'agente: (espressione, perché)
+        static readonly KeyValuePair<Regex, string[]>[] ShellRisks =
+        {
+            Risk(@"\b(iex|invoke-expression)\b|download(string|file|data)\b|\|\s*(sh|bash|iex|powershell|pwsh|cmd)\b|\bcertutil\b[^\n]*-urlcache|\bbitsadmin\b|start-bitstransfer|\bmshta\b|\brundll32\b|\bregsvr32\b",
+                 "scarica o esegue codice", "downloads or runs code"),
+            Risk(@"\s-e(c|nc|ncodedcommand)?\s+[A-Za-z0-9+/=]{20,}|frombase64string",
+                 "esegue codice nascosto (codificato)", "runs hidden (encoded) code"),
+            Risk(@"remove-item\b[^\n]*\s-r(ecurse)?\b|\brm\s+-[a-z]*(rf|fr)|\b(rd|rmdir)\s+/s|\bdel\b[^\n]*\s/s|\bformat(-volume)?\s+[a-z]:|\bclear-disk\b",
+                 "cancella file e cartelle", "deletes files and folders"),
+            Risk(@"\breg(\.exe)?\s+(add|delete|import)\b|set-itemproperty\b[^\n]*hk(lm|cu)|(add|set)-mppreference|\bschtasks\b|register-scheduledtask|new-service\b|\bsc(\.exe)?\s+(create|config)\b|set-executionpolicy|\bnet\s+(user|localgroup)\b|\bvssadmin\b|\bbcdedit\b|-verb\s+runas",
+                 "cambia il sistema (registro, servizi, Defender, attività pianificate, utenti, permessi)", "changes the system (registry, services, Defender, scheduled tasks, users, permissions)"),
+            Risk(@"\S[ \t]{30,}\S",
+                 "ha una lunga fila di spazi: una parte può restare nascosta nel pulsante", "has a long run of spaces: part of it can stay hidden in the button"),
+        };
+
+        static KeyValuePair<Regex, string[]> Risk(string rx, string it, string en)
+        {
+            return new KeyValuePair<Regex, string[]>(new Regex(rx, RegexOptions.IgnoreCase), new[] { it, en });
+        }
+
+        // I comandi di shell della risposta (powershell, cmd, bash): avvisa per quelli pericolosi e per gli indirizzi che
+        // l'agente non ha letto. Partono comunque solo con un clic.
+        public List<string> ShellWarnings(string answer)
+        {
+            var notes = new List<string>();
+            foreach (var b in global::CorbolPrompt.Prompt.Blocks(answer).Where(x => x.Lang != "lisp" && x.Lang != "lince"))
+            {
+                foreach (var r in ShellRisks)
+                {
+                    var m = r.Key.Match(b.Code);
+                    if (!m.Success) continue;
+                    string what = m.Value.Trim();
+                    if (what.Length > 40) what = what.Substring(0, 39) + "…";
+                    notes.Add(L.F("Un comando contiene «{0}», che {1}: controllalo bene prima di premerlo.", "A command contains “{0}”, which {1}: check it carefully before clicking it.",
+                                  what, L.T(r.Value[0], r.Value[1])));
+                }
+                var unknown = UnreadUrls(b.Code);
+                if (unknown.Count > 0)
+                    notes.Add(L.F("Un comando usa indirizzi che l'agente non ha letto: {0}", "A command uses addresses the agent did not read: {0}", string.Join(", ", unknown)));
             }
             return notes.Distinct().ToList();
         }
