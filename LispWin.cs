@@ -200,27 +200,35 @@ namespace CorbolPrompt
                 try
                 {
                     try { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; } catch { }
-                    req = (HttpWebRequest)WebRequest.Create(uri);
-                    req.Method = method;
-                    req.Timeout = ms;
-                    req.ReadWriteTimeout = ms;
-                    req.UserAgent = "CorbolPrompt-Lisp";
-                    req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
-                    if (json) req.Accept = "application/json";
-                    if (contentType != null) req.ContentType = contentType;
-                    foreach (var h in hs)
+                    // first: la richiesta chiesta; i passi dopo un rimando (nel recinto, seguiti a mano) sono GET senza corpo
+                    Func<Uri, bool, HttpWebRequest> make = (x, first) =>
                     {
-                        switch (h.Key.ToLowerInvariant())
+                        var r = (HttpWebRequest)WebRequest.Create(x);
+                        r.Method = first ? method : "GET";
+                        r.Timeout = ms;
+                        r.ReadWriteTimeout = ms;
+                        r.UserAgent = "CorbolPrompt-Lisp";
+                        r.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+                        if (json) r.Accept = "application/json";
+                        if (contentType != null && first) r.ContentType = contentType;
+                        foreach (var h in hs)
                         {
-                            case "content-type": req.ContentType = h.Value; break;
-                            case "accept": req.Accept = h.Value; break;
-                            case "user-agent": req.UserAgent = h.Value; break;
-                            case "referer": req.Referer = h.Value; break;
-                            default: req.Headers[h.Key] = h.Value; break;
+                            switch (h.Key.ToLowerInvariant())
+                            {
+                                case "content-type": if (first) r.ContentType = h.Value; break;
+                                case "accept": r.Accept = h.Value; break;
+                                case "user-agent": r.UserAgent = h.Value; break;
+                                case "referer": r.Referer = h.Value; break;
+                                default: r.Headers[h.Key] = h.Value; break;
+                            }
                         }
-                    }
-                    if (data != null) { req.ContentLength = data.Length; using (var s = req.GetRequestStream()) s.Write(data, 0, data.Length); }
-                    using (var resp = (HttpWebResponse)req.GetResponse()) result = ReadBody(resp);
+                        req = r;
+                        return r;
+                    };
+                    var fence = Fence;
+                    var q = make(uri, true);
+                    if (data != null) { q.ContentLength = data.Length; using (var s = q.GetRequestStream()) s.Write(data, 0, data.Length); }
+                    using (var resp = fence != null ? fence.Send(q, x => make(x, false)) : (HttpWebResponse)q.GetResponse()) result = ReadBody(resp);
                 }
                 catch (WebException e)
                 {
@@ -249,8 +257,22 @@ namespace CorbolPrompt
             Encoding enc = Encoding.UTF8;
             try { if (!string.IsNullOrEmpty(resp.CharacterSet) && resp.ContentType != null && resp.ContentType.IndexOf("charset", StringComparison.OrdinalIgnoreCase) >= 0) enc = Encoding.GetEncoding(resp.CharacterSet); } catch { }
             using (var s = resp.GetResponseStream())
-            using (var r = new StreamReader(s, enc)) return r.ReadToEnd();
+            {
+                // al massimo MaxBody byte (già decompressi): una «bomba gzip» di pochi MB ne darebbe GB
+                var ms = new MemoryStream();
+                var buf = new byte[65536];
+                int n;
+                while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                {
+                    ms.Write(buf, 0, n);
+                    if (ms.Length > MaxBody) throw new LispError(L.F("la risposta supera {0} MB, non letta", "the answer is over {0} MB, not read", MaxBody >> 20));
+                }
+                ms.Position = 0;
+                using (var r = new StreamReader(ms, enc)) return r.ReadToEnd();
+            }
         }
+
+        const long MaxBody = 64L * 1024 * 1024;
 
         // ---------- watch ----------
 

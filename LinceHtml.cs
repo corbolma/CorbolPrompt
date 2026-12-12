@@ -284,7 +284,9 @@ namespace CorbolPrompt
             return sb.ToString();
         }
 
-        static bool IsBad(char c) { return (c < 0x20 && c != '\n' && c != '\r' && c != '\t') || (c >= 0x7F && c <= 0x9F); }
+        // anche i caratteri invisibili che cambiano la direzione del testo (U+202A-202E, U+2066-2069): con quelli una riga
+        // si legge diversa da com'è («Trojan Source»)
+        static bool IsBad(char c) { return (c < 0x20 && c != '\n' && c != '\r' && c != '\t') || (c >= 0x7F && c <= 0x9F) || (c >= '\u202A' && c <= '\u202E') || (c >= '\u2066' && c <= '\u2069'); }
 
         static readonly Regex Spaces = new Regex(@"[\s ]+");
         public static string Collapse(string s) { return Spaces.Replace(s, " ").Trim(); }
@@ -731,6 +733,10 @@ namespace CorbolPrompt
             {
                 var u = baseUri != null ? new Uri(baseUri, href) : new Uri(href);
                 string s = LincePage.Unwrap(u.AbsoluteUri);
+                // da una pagina web niente link a file del computer o di altri computer (file://server/...): aprirli
+                // manderebbe a quel server il nome utente e l'hash della password di Windows (NTLM)
+                Uri w;
+                if (baseUri != null && !baseUri.IsFile && (u.IsFile || u.IsUnc || (Uri.TryCreate(s, UriKind.Absolute, out w) && (w.IsFile || w.IsUnc)))) return null;
                 // stesso documento con un'ancora: non serve un numero
                 if (baseUri != null && u.Fragment.Length > 0 && u.GetLeftPart(UriPartial.Query) == baseUri.GetLeftPart(UriPartial.Query)) return null;
                 return s;

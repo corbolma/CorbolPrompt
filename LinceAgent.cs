@@ -229,6 +229,21 @@ RULES
             return h.StartsWith("www.") ? h.Substring(4) : h;
         }
 
+        // Mentre l'agente lavora: un rimando porta solo a siti già permessi per il compito e, se il sito è su internet,
+        // niente indirizzi del computer o della rete locale (vedi NetFence). null = l'agente non sta lavorando
+        NetFence AgentFence(string url)
+        {
+            var sites = agentSites;
+            Uri u;
+            if (sites == null || !Uri.TryCreate(url, UriKind.Absolute, out u) || u.IsFile) return null;
+            return new NetFence
+            {
+                Refuse = x => sites.Contains(SiteOf(x.AbsoluteUri)) ? null
+                    : L.F("il sito rimanda a {0}, che non è fra quelli permessi: non seguito", "the site redirects to {0}, which is not among the allowed sites: not followed", SiteOf(x.AbsoluteUri)),
+                NoPrivate = !NetFence.IsLocalHost(u.Host)
+            };
+        }
+
         // Un sito nuovo per questo compito: si apre solo se l'utente dice sì. null = si può aprire, altrimenti l'esito per il modello
         string SiteRefused(string url)
         {

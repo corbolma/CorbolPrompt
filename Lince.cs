@@ -17,6 +17,95 @@ using System.Threading;
 
 namespace CorbolPrompt
 {
+    // Il recinto della rete, per il codice di ai-scrape e per l'agente: chi naviga da solo può essere ingannato dalla pagina.
+    //   - i reindirizzamenti si seguono a mano e ogni passo passa da Refuse (un rimando non porta fuori dal recinto);
+    //   - con NoPrivate niente indirizzi del computer o della rete locale (127.x, 10.x, 192.168.x, ...): si controlla
+    //     l'indirizzo IP vero nel momento in cui ci si collega, così anche un nome che cambia indirizzo (DNS rebinding) si ferma.
+    class NetFence
+    {
+        public Func<Uri, string> Refuse;   // null = si può aprire, altrimenti il perché
+        public bool NoPrivate;
+
+        public sealed class Refused : Exception { public Refused(string m) : base(m) { } }
+
+        const int MaxHops = 10;
+
+        // La risposta, seguendo i reindirizzamenti con i controlli; again fa la richiesta (GET) per il passo dopo.
+        // Come GetResponse: gli errori HTTP (4xx, 5xx) arrivano come WebException.
+        public HttpWebResponse Send(HttpWebRequest req, Func<Uri, HttpWebRequest> again)
+        {
+            for (int hop = 0; ; hop++)
+            {
+                Check(req);
+                req.AllowAutoRedirect = false;
+                HttpWebResponse resp;
+                try { resp = (HttpWebResponse)req.GetResponse(); }
+                catch (WebException wx)
+                {
+                    var why = wx.InnerException as Refused;
+                    if (why != null) throw why;
+                    throw;
+                }
+                int code = (int)resp.StatusCode;
+                string loc = resp.Headers["Location"];
+                if (code < 300 || code > 399 || string.IsNullOrEmpty(loc)) return resp;
+                Uri next;
+                bool ok = Uri.TryCreate(req.RequestUri, loc, out next);
+                resp.Close();
+                if (!ok) throw new Refused(L.F("rimando a un indirizzo non valido: {0}", "redirect to an invalid address: {0}", HtmlDoc.Clean(loc)));
+                if (hop >= MaxHops) throw new Refused(L.T("troppi rimandi", "too many redirects"));
+                req = again(next);
+            }
+        }
+
+        void Check(HttpWebRequest req)
+        {
+            Uri u = req.RequestUri;
+            if (u.Scheme != "http" && u.Scheme != "https") throw new Refused(L.F("indirizzo {0}: non aperto", "{0} address: not opened", u.Scheme));
+            string why = Refuse != null ? Refuse(u) : null;
+            if (why != null) throw new Refused(why);
+            if (!NoPrivate) return;
+            IPAddress ip;
+            if (IPAddress.TryParse(u.Host.Trim('[', ']'), out ip) && IsLocal(ip)) throw new Refused(LocalMsg(u.Host));
+            // con un proxy ci si collega al proxy, che risolve lui i nomi: lì non si può controllare
+            if (req.Proxy != null && !req.Proxy.IsBypassed(u)) return;
+            string host = u.Host;
+            req.ServicePoint.BindIPEndPointDelegate = (sp, remote, retry) =>
+            {
+                if (IsLocal(remote.Address)) throw new Refused(LocalMsg(host + " → " + remote.Address));
+                return null;
+            };
+        }
+
+        static string LocalMsg(string what)
+        {
+            return L.F("indirizzo del computer o della rete locale, non aperto: {0}", "address of this computer or of the local network, not opened: {0}", what);
+        }
+
+        // Computer, rete locale, link-local, CGNAT, multicast e indirizzi riservati
+        public static bool IsLocal(IPAddress a)
+        {
+            if (a.IsIPv4MappedToIPv6) a = a.MapToIPv4();
+            if (IPAddress.IsLoopback(a)) return true;
+            byte[] b = a.GetAddressBytes();
+            if (a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+                return a.IsIPv6LinkLocal || a.IsIPv6SiteLocal || a.IsIPv6Multicast || a.Equals(IPAddress.IPv6Any) || (b[0] & 0xFE) == 0xFC;
+            return b[0] == 0 || b[0] == 10 || b[0] == 127 || (b[0] == 169 && b[1] == 254) || (b[0] == 172 && (b[1] & 0xF0) == 16) ||
+                   (b[0] == 192 && b[1] == 168) || (b[0] == 100 && (b[1] & 0xC0) == 64) || b[0] >= 224;
+        }
+
+        // Il sito è sul computer o nella rete locale? (indirizzo scritto o nome risolto; se il nome non si risolve, no)
+        public static bool IsLocalHost(string host)
+        {
+            host = (host ?? "").Trim('[', ']');
+            if (host.Length == 0 || host.Equals("localhost", StringComparison.OrdinalIgnoreCase)) return true;
+            IPAddress ip;
+            if (IPAddress.TryParse(host, out ip)) return IsLocal(ip);
+            try { return Dns.GetHostAddresses(host).Any(IsLocal); }
+            catch { return false; }
+        }
+    }
+
     // Il risultato di uno scaricamento
     class LinceFetch
     {
@@ -43,7 +132,7 @@ namespace CorbolPrompt
 
         // Scarica un indirizzo (GET, o POST con i campi del modulo). Bloccante: da un thread in background.
         // started: riceve la richiesta, per poterla interrompere con Ctrl+C.
-        public static LinceFetch Get(string url, Dictionary<string, string> post, CookieContainer cookies, Action<HttpWebRequest> started)
+        public static LinceFetch Get(string url, Dictionary<string, string> post, CookieContainer cookies, Action<HttpWebRequest> started, NetFence fence = null)
         {
             var f = new LinceFetch { Url = url };
             Uri uri;
@@ -55,6 +144,19 @@ namespace CorbolPrompt
             HttpWebResponse resp = null;
             try
             {
+                Func<Uri, HttpWebRequest> make = x =>
+                {
+                    var r = (HttpWebRequest)WebRequest.Create(x);
+                    r.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) CorbolPrompt-Lince/" + AppVersion.Text;
+                    r.Accept = "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5";
+                    r.Headers["Accept-Language"] = L.Code == "it" ? "it-IT,it;q=0.9,en;q=0.7" : L.Code + ",en;q=0.7";
+                    r.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+                    r.CookieContainer = cookies;
+                    r.Timeout = 20000;
+                    r.ReadWriteTimeout = 30000;
+                    if (started != null) started(r);
+                    return r;
+                };
                 var req = (HttpWebRequest)WebRequest.Create(uri);
                 req.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) CorbolPrompt-Lince/" + AppVersion.Text;
                 req.Accept = "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5";
@@ -74,7 +176,7 @@ namespace CorbolPrompt
                     using (var s = req.GetRequestStream()) s.Write(body, 0, body.Length);
                 }
                 else if (started != null) started(req);
-                try { resp = (HttpWebResponse)req.GetResponse(); }
+                try { resp = fence != null ? fence.Send(req, make) : (HttpWebResponse)req.GetResponse(); }
                 catch (WebException wx)
                 {
                     resp = wx.Response as HttpWebResponse;
@@ -714,7 +816,7 @@ namespace CorbolPrompt
 
         LinceFetch Fetch(string url, Dictionary<string, string> post)
         {
-            var f = LinceFetch.Get(url, post, cookies, r => { lock (reqLock) { request = r; if (cancel) r.Abort(); } });
+            var f = LinceFetch.Get(url, post, cookies, r => { lock (reqLock) { request = r; if (cancel) r.Abort(); } }, AgentFence(url));
             lock (reqLock) request = null;
             if (cancel) f.Cancelled = true;
             return f;

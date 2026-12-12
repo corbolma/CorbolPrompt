@@ -46,7 +46,9 @@ namespace CorbolPrompt
         // (file, cartelle, variabili d'ambiente, appunti, output delle schede) o che trasforma testo in codice
         static readonly string[] scrapeDenied = { "read-file", "read-lines", "read-json", "ls", "directory", "probe-file", "file-exists-p", "directory-p", "file-size",
             "getenv", "symbol-value", "symbol-function", "read-from-string", "read", "read-line", "read-char", "unread-char", "make-string-input-stream",
-            "ai-defun-fn", "ai-source" };
+            "ai-defun-fn", "ai-source",
+            // la cartella (e il nome utente), domande all'utente, quello che si scrive nel terminale, lo schermo
+            "pwd", "y-or-n-p", "peek-char", "listen", "clear" };
 
         void AiBuiltins()
         {
@@ -184,7 +186,7 @@ namespace CorbolPrompt
                     {
                         // non si corregge da solo: lo si mostra e non si esegue
                         FreshLine();
-                        Write("\x1b[2m" + code.TrimEnd() + "\x1b[0m\n");
+                        Write("\x1b[2m" + HtmlDoc.Clean(code.TrimEnd()) + "\x1b[0m\n");
                         throw new LispError("ai-scrape: " + L.F("il codice usa {0}, che non è solo lettura: non l'ho eseguito", "the code uses {0}, which is not read-only: not run", string.Join(" ", bad)));
                     }
                     object result = null;
@@ -200,7 +202,7 @@ namespace CorbolPrompt
                     {
                         aiSources[Intern("ai-scrape")] = code;
                         FreshLine();
-                        Write("\x1b[36m" + code.TrimEnd() + "\x1b[0m\n");
+                        Write("\x1b[36m" + HtmlDoc.Clean(code.TrimEnd()) + "\x1b[0m\n");
                         Write("\x1b[2m; " + L.F("{0} righe", "{0} rows", ListItems(result).Count) + (attempt > 1 ? " (" + L.F("tentativo {0}", "attempt {0}", attempt) + ")" : "") + "\x1b[0m\n");
                         return result;
                     }
@@ -210,8 +212,8 @@ namespace CorbolPrompt
                 req.Messages.Add(new AiMessage("user", problem + "\nReply again with the whole corrected code in one ```lisp block."));
             }
             FreshLine();
-            if (code != null) Write("\x1b[2m" + code.TrimEnd() + "\x1b[0m\n");
-            throw new LispError("ai-scrape: " + L.F("dopo {0} tentativi il codice non va: {1}", "after {0} attempts the code does not work: {1}", AiDefunAttempts, lastProblem));
+            if (code != null) Write("\x1b[2m" + HtmlDoc.Clean(code.TrimEnd()) + "\x1b[0m\n");
+            throw new LispError("ai-scrape: " + L.F("dopo {0} tentativi il codice non va: {1}", "after {0} attempts the code does not work: {1}", AiDefunAttempts, HtmlDoc.Clean(lastProblem)));
         }
 
         // Il codice di ai-scrape gira in un interprete nuovo: senza le variabili e le funzioni della sessione, senza le funzioni
@@ -224,7 +226,8 @@ namespace CorbolPrompt
             foreach (var name in systemFns.Concat(scrapeDenied))
                 if (!scrapeFns.Contains(name)) sub.Intern(name).Function = null;
             sub.webCache = webCache;
-            sub.Out = s => Write(s);
+            // il codice può costruirsi i caratteri di controllo da sé, (code-char 27): niente sequenze per il terminale
+            sub.Out = s => Write(HtmlDoc.Clean(s));
             Uri pageUri = new Uri(page.Url);
             string pageDir = pageUri.IsFile ? System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(pageUri.LocalPath)) + "\\" : null;
             sub.WebAllow = u =>
@@ -234,6 +237,14 @@ namespace CorbolPrompt
                 if (pageDir != null) return x.IsFile && System.IO.Path.GetFullPath(x.LocalPath).StartsWith(pageDir, StringComparison.OrdinalIgnoreCase);
                 return (x.Scheme == "http" || x.Scheme == "https") && LinceApi.SameSite(x, pageUri);
             };
+            if (pageDir == null)
+                sub.Fence = new NetFence
+                {
+                    // un rimando non porta fuori dal sito della pagina; se la pagina è su internet, niente rete locale
+                    Refuse = x => (x.Scheme == "http" || x.Scheme == "https") && LinceApi.SameSite(x, pageUri) ? null
+                        : "ai-scrape: " + L.F("rimando fuori dal sito della pagina, non seguito: {0}", "redirect outside the page's site, not followed: {0}", x.AbsoluteUri),
+                    NoPrivate = !NetFence.IsLocalHost(pageUri.Host)
+                };
             bool done = false;
             var watcher = new Thread(() => { while (!done) { if (Interrupt) sub.Interrupt = true; Thread.Sleep(50); } }) { IsBackground = true };
             watcher.Start();
@@ -243,11 +254,12 @@ namespace CorbolPrompt
                 var rd = new Reader(sub, code);
                 for (var f = rd.Read(); f != Reader.Eof; f = rd.Read()) result = sub.Eval(f, sub.Global);
             }
+            catch (LispError e) { throw new LispError(HtmlDoc.Clean(e.Message)); }
             finally { done = true; }
             if (Interrupt) throw new LispInterrupted();
             string printed = Printer.Print(result, true);
-            try { return new Reader(this, printed).Read(); }
-            catch (LispError) { throw new LispError("the result is not plain data (lists, plists, strings, numbers): " + Shorten(printed, 120)); }
+            try { return CleanStrings(new Reader(this, printed).Read()); }
+            catch (LispError) { throw new LispError("the result is not plain data (lists, plists, strings, numbers): " + HtmlDoc.Clean(Shorten(printed, 120))); }
         }
 
         // ---------- ai-defun ----------
@@ -314,7 +326,7 @@ namespace CorbolPrompt
                     {
                         aiSources[name] = code;
                         FreshLine();
-                        Write("\x1b[36m" + code.TrimEnd() + "\x1b[0m\n");
+                        Write("\x1b[36m" + HtmlDoc.Clean(code.TrimEnd()) + "\x1b[0m\n");
                         if (untested)
                             Write("\x1b[33m; " + L.F("usa {0}: non l'ho provata sugli esempi, controllala prima di usarla", "it uses {0}: not tried on the examples, check it before using it", string.Join(" ", sys)) + "\x1b[0m\n");
                         else if (pairs.Count > 0)
@@ -327,7 +339,7 @@ namespace CorbolPrompt
                 req.Messages.Add(new AiMessage("user", problem + "\nReply again with the whole corrected function in one ```lisp block."));
             }
             FreshLine();
-            if (code != null) Write("\x1b[2m" + code.TrimEnd() + "\x1b[0m\n");
+            if (code != null) Write("\x1b[2m" + HtmlDoc.Clean(code.TrimEnd()) + "\x1b[0m\n");
             throw new LispError("ai-defun: dopo " + AiDefunAttempts + " tentativi la funzione non va: " + lastProblem);
         }
 

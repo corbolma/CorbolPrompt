@@ -173,6 +173,10 @@ namespace CorbolPrompt
         readonly string s;
         int pos;
 
+        int depth;
+        // Liste una dentro l'altra oltre questo limite: errore normale invece di far cadere l'app (stack esaurito)
+        public const int MaxDepth = 10000;
+
         public Reader(Interp it, string text) { this.it = it; s = text; }
         public int Pos { get { return pos; } }   // quanto testo è già stato letto (read da uno stream)
 
@@ -207,6 +211,17 @@ namespace CorbolPrompt
         }
 
         object ReadForm()
+        {
+            // anche sul thread dell'interfaccia (1 MB di stack, quando si controlla se l'input è finito): ci si ferma prima della fine dello stack
+            bool room = true;
+            try { System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack(); }
+            catch (InsufficientExecutionStackException) { room = false; }
+            if (++depth > MaxDepth || !room) { int n = room ? MaxDepth : depth - 1; depth = 0; throw new LispError("troppi livelli uno dentro l'altro (più di " + n + ")"); }
+            try { return ReadFormAt(); }
+            finally { if (depth > 0) depth--; }
+        }
+
+        object ReadFormAt()
         {
             SkipSpace();
             if (pos >= s.Length) throw new LispIncomplete();

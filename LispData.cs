@@ -542,6 +542,8 @@ $r = @($r | ForEach-Object { if ($null -eq $_) { return }; if (__cpRaw $_) { $c 
         // Un indirizzo come lo scriverebbe l'utente in Lince: con o senza https://, o un file .html
         // Nel recinto di ai-scrape: gli indirizzi che il codice può aprire (null = tutti)
         public Func<string, bool> WebAllow;
+        // Nel recinto: i rimandi controllati a ogni passo e, se la pagina è su internet, niente indirizzi locali (vedi NetFence)
+        public NetFence Fence;
 
         void CheckAllowed(string url)
         {
@@ -565,7 +567,7 @@ $r = @($r | ForEach-Object { if ($null -eq $_) { return }; if (__cpRaw $_) { $c 
             LinceFetch f = null;
             HttpWebRequest req = null;
             var lk = new object();
-            var th = new Thread(() => { f = LinceFetch.Get(url, null, webCookies, r => { lock (lk) req = r; }); }) { IsBackground = true };
+            var th = new Thread(() => { f = LinceFetch.Get(url, null, webCookies, r => { lock (lk) req = r; }, Fence); }) { IsBackground = true };
             th.Start();
             while (!th.Join(100))
                 if (Interrupt)
@@ -595,7 +597,7 @@ $r = @($r | ForEach-Object { if ($null -eq $_) { return }; if (__cpRaw $_) { $c 
             LinceFetch f = null;
             HttpWebRequest req = null;
             var lk = new object();
-            var th = new Thread(() => { f = LinceFetch.Get(url, null, webCookies, r => { lock (lk) req = r; }); }) { IsBackground = true };
+            var th = new Thread(() => { f = LinceFetch.Get(url, null, webCookies, r => { lock (lk) req = r; }, Fence); }) { IsBackground = true };
             th.Start();
             while (!th.Join(100))
                 if (Interrupt)
@@ -953,6 +955,10 @@ $r = @($r | ForEach-Object { if ($null -eq $_) { return }; if (__cpRaw $_) { $c 
         readonly string s;
         int pos;
 
+        int depth;
+        // Più livelli di così non li ha nessun JSON vero: un testo fatto apposta farebbe cadere l'app (stack esaurito)
+        public const int MaxDepth = 1000;
+
         public JsonReader(Interp it, string s) { this.it = it; this.s = s; }
 
         public object ReadAll()
@@ -968,6 +974,16 @@ $r = @($r | ForEach-Object { if ($null -eq $_) { return }; if (__cpRaw $_) { $c 
         void Space() { while (pos < s.Length && (s[pos] == ' ' || s[pos] == '\t' || s[pos] == '\n' || s[pos] == '\r' || s[pos] == '﻿')) pos++; }
 
         object Value()
+        {
+            bool room = true;
+            try { System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack(); }
+            catch (InsufficientExecutionStackException) { room = false; }
+            if (++depth > MaxDepth || !room) throw Error("più di " + (room ? MaxDepth : depth - 1) + " livelli uno dentro l'altro");
+            try { return ValueAt(); }
+            finally { depth--; }
+        }
+
+        object ValueAt()
         {
             Space();
             if (pos >= s.Length) throw Error("finisce troppo presto");

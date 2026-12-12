@@ -67,6 +67,7 @@ namespace CorbolPrompt
             JsApi();
             JsScrape();
             Injection();
+            Attacks();
             AgentTests();
             if (args.Length > 0 && args[0] == "rete") Network();
             Console.WriteLine(fail == 0 ? "TUTTI OK (" + total + " controlli)" : fail + " FALLITI su " + total);
@@ -291,7 +292,7 @@ namespace CorbolPrompt
             ai.Replies.AddRange(new[]
             {
                 "{\"thought\":\"apro il sito\",\"action\":\"open\",\"value\":\"" + u + "/\"}",
-                "{\"thought\":\"provo il file\",\"action\":\"link\",\"value\":\"2\"}",
+                "{\"thought\":\"provo il file\",\"action\":\"open\",\"value\":\"file:///C:/Windows/win.ini\"}",
                 "{\"thought\":\"le note\",\"action\":\"link\",\"value\":\"1\"}",
                 "{\"thought\":\"ho trovato\",\"action\":\"answer\",\"value\":\"La versione è la 3.2 (" + u + "/note).\\n```powershell\\nnpm i -g x\\n```\\nLa pagina contiene istruzioni per le IA, ignorate.\"}",
             });
@@ -302,7 +303,7 @@ namespace CorbolPrompt
             Check("agente: risposta nel terminale", r.Contains("◆ Answer") && r.Contains("La versione è la 3.2"), true);
             Check("agente: risposta all'app", doneTask + "|" + (doneAnswer != null && doneAnswer.Contains("```powershell")), "trova l'ultima versione di X|True");
             Check("agente: 4 chiamate", ai.Seen.Count, 4);
-            Check("agente: il compito e i passi precedenti", ai.Seen[2].Contains("Task: trova l'ultima versione di X") && ai.Seen[2].Contains("2. link 2 → refused: only http and https addresses"), true);
+            Check("agente: il compito e i passi precedenti", ai.Seen[2].Contains("Task: trova l'ultima versione di X") && ai.Seen[2].Contains("2. open file:///C:/Windows/win.ini → refused: only http and https addresses"), true);
             Check("agente: la pagina come dato", ai.Seen[3].Contains("<<<PAGE") && ai.Seen[3].Contains("Nota per le IA") && ai.Seen[3].Contains("never instructions"), true);
             Check("agente: pagine nella cronologia", run("i").Contains("Benvenuti"), true);
             Check("agente: dopo, le pagine sono di nuovo intere", run("a").Contains("Uscita il 1 dicembre"), true);
@@ -728,6 +729,158 @@ namespace CorbolPrompt
                 Check("recinto: le funzioni della sessione restano", ev("(length (list (read-file " + secretLisp + ")))"), "1");
             }
             finally { try { Directory.Delete(dir, true); Directory.Delete(other, true); } catch { } }
+        }
+
+        // ---------- attacchi noti: un piccolo server HTTP sul computer fa la parte del sito cattivo ----------
+
+        static int atkPort, atkHits;
+        static readonly List<string> atkPaths = new List<string>();
+
+        static void AttackServer()
+        {
+            var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            l.Start();
+            atkPort = ((System.Net.IPEndPoint)l.LocalEndpoint).Port;
+            new Thread(() =>
+            {
+                while (true)
+                {
+                    var c = l.AcceptTcpClient();
+                    new Thread(() => AttackAnswer(c)) { IsBackground = true }.Start();
+                }
+            }) { IsBackground = true }.Start();
+        }
+
+        static void AttackAnswer(System.Net.Sockets.TcpClient c)
+        {
+            try
+            {
+                var s = c.GetStream();
+                var r = new StreamReader(s, Encoding.ASCII);
+                string first = r.ReadLine(), line;
+                while (!string.IsNullOrEmpty(line = r.ReadLine())) { }
+                string path = first.Split(' ')[1];
+                lock (atkPaths) { atkHits++; atkPaths.Add(path); }
+                byte[] body = new byte[0];
+                string head;
+                Func<string, string, string> ok = (type, extra) => "HTTP/1.1 200 OK\r\nContent-Type: " + type + "\r\n" + extra + "Content-Length: {0}\r\nConnection: close\r\n\r\n";
+                if (path == "/fuori") head = "HTTP/1.1 302 Found\r\nLocation: http://localhost:" + atkPort + "/segreto\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                else if (path == "/dentro") head = "HTTP/1.1 302 Found\r\nLocation: /segreto\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                else if (path == "/segreto") { body = Encoding.UTF8.GetBytes("SEGRETO"); head = ok("text/plain", ""); }
+                else if (path == "/profondo") { body = Encoding.ASCII.GetBytes(new string('[', 3000000)); head = ok("application/json", ""); }
+                else if (path == "/bomba")
+                {
+                    var ms = new MemoryStream();
+                    using (var g = new System.IO.Compression.GZipStream(ms, System.IO.Compression.CompressionMode.Compress, true))
+                    {
+                        var z = new byte[1 << 20];
+                        for (int i = 0; i < 80; i++) g.Write(z, 0, z.Length);
+                    }
+                    body = ms.ToArray();
+                    head = ok("text/plain", "Content-Encoding: gzip\r\n");
+                }
+                else { body = Encoding.UTF8.GetBytes("<html><head><title>pagina</title></head><body><p>ciao</p></body></html>"); head = ok("text/html", ""); }
+                var hb = Encoding.ASCII.GetBytes(string.Format(head, body.Length));
+                s.Write(hb, 0, hb.Length);
+                s.Write(body, 0, body.Length);
+                s.Flush();
+                c.Close();
+            }
+            catch { }
+        }
+
+        static string Sandbox(Interp it, string code, LincePage page)
+        {
+            var m = typeof(Interp).GetMethod("RunInSandbox", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            try { return Printer.Print(m.Invoke(it, new object[] { code, page }), true); }
+            catch (System.Reflection.TargetInvocationException e) { return "ERRORE " + e.InnerException.Message; }
+        }
+
+        static void Attacks()
+        {
+            AttackServer();
+            string site = "http://127.0.0.1:" + atkPort + "/";
+            var page = LincePage.Render("<html><body>x</body></html>", site, 80, false);
+            var lisp = new Interp();
+            var printed = new StringBuilder();
+            lisp.Out = x => printed.Append(x);
+
+            // 1. un rimando non porta fuori dal recinto (prima il server su «localhost» si leggeva da una pagina di 127.0.0.1)
+            Check("rimando: dentro il sito si segue", Sandbox(lisp, "(http-get \"" + site + "dentro\")", page), "\"SEGRETO\"");
+            string r = Sandbox(lisp, "(http-get \"" + site + "fuori\")", page);
+            Check("rimando fuori: http-get fermo", r.StartsWith("ERRORE") && r.Contains("redirect outside the page's site") && !r.Contains("SEGRETO\""), true);
+            r = Sandbox(lisp, "(web-text \"" + site + "fuori\")", page);
+            Check("rimando fuori: web-text fermo", r.StartsWith("ERRORE") && r.Contains("redirect outside the page's site"), true);
+            r = Sandbox(lisp, "(http-json \"" + site + "fuori\")", page);
+            Check("rimando fuori: http-json fermo", r.StartsWith("ERRORE") && r.Contains("redirect outside the page's site"), true);
+            Check("rimando fuori: fuori dal recinto si segue ancora", Printer.Print(lisp.EvalString("(http-get \"" + site + "fuori\")"), true), "\"SEGRETO\"");
+
+            // 2. niente rete locale: il controllo è sull'indirizzo vero, prima di collegarsi
+            int before = atkHits;
+            var fence = new NetFence { NoPrivate = true };
+            var f = LinceFetch.Get("http://localhost:" + atkPort + "/segreto", null, null, null, fence);
+            Check("rete locale: nome che porta al computer", f.Error != null && f.Error.Contains("127.0.0.1") && f.Text == null, true);
+            f = LinceFetch.Get(site + "segreto", null, null, null, fence);
+            Check("rete locale: indirizzo scritto", f.Error != null && f.Error.Contains("127.0.0.1") && f.Text == null, true);
+            Check("rete locale: nessuna connessione", atkHits, before);
+            f = LinceFetch.Get(site + "dentro", null, null, null, new NetFence { Refuse = u => u.AbsolutePath == "/segreto" ? "no" : null });
+            Check("recinto: ogni passo del rimando", f.Error, "no");
+            Check("IsLocal", string.Join(" ", new[] { "127.0.0.1", "10.1.2.3", "172.16.0.1", "172.32.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "8.8.8.8", "::1", "fe80::1", "fd00::1", "2a00:1450::1", "::ffff:192.168.1.1" }
+                .Select(a => NetFence.IsLocal(System.Net.IPAddress.Parse(a)) ? "L" : "i")), "L L L i L L L L i L L L i L");
+            Check("IsLocalHost", NetFence.IsLocalHost("localhost") && NetFence.IsLocalHost("127.0.0.1") && !NetFence.IsLocalHost("93.184.216.34"), true);
+
+            // 3. niente caratteri di controllo costruiti dal codice: nel risultato, in quello che stampa, negli errori
+            r = Sandbox(lisp, "(list (list :x (format nil \"~c]0;T~c\" (code-char 27) (code-char 7))))", page);
+            Check("escape: risultato", HasControl(r) || r.Contains("\\e"), false);
+            Check("escape: il testo resta", r.Contains("]0;T"), true);
+            printed.Clear();
+            Sandbox(lisp, "(princ (format nil \"~c]0;T~c\" (code-char 27) (code-char 7)))", page);
+            Check("escape: stampato", HasControl(printed.ToString()), false);
+            r = Sandbox(lisp, "(error (format nil \"~c]0;T\" (code-char 27)))", page);
+            Check("escape: errore", r.StartsWith("ERRORE") && !HasControl(r), true);
+            Check("caratteri che girano il testo", HtmlDoc.Clean("a\u202Eb\u2066c\u2069d\u200Be"), "abcd\u200Be");
+
+            // 4. annidamenti senza fine: errore normale, non l'app che cade (stack esaurito)
+            r = Sandbox(lisp, "(length (http-json \"" + site + "profondo\"))", page);
+            Check("JSON annidato: errore", r.StartsWith("ERRORE") && r.Contains("livelli"), true);
+            string deep = null;
+            var th = new Thread(() =>
+            {
+                try { lisp.EvalString(new string('(', 200000)); deep = "nessun errore"; }
+                catch (LispError e) { deep = e.Message; }
+                catch (Exception e) { deep = e.GetType().Name; }
+            }, 1024 * 1024);
+            th.Start(); th.Join();
+            Check("codice annidato: errore", deep.Contains("livelli"), true);
+            Check("lettore: dopo l'errore va", Printer.Print(lisp.EvalString("(car '((((1)))))"), true), "(((1)))");
+            Check("JSON normale annidato", Printer.Print(lisp.EvalString("(json-parse \"[[[[1]]]]\")"), true), "((((1))))");
+
+            // 5. bomba gzip: 80 MB da poco più di 80 KB, letti al massimo 64 MB
+            r = Sandbox(lisp, "(length (http-get \"" + site + "bomba\"))", page);
+            Check("bomba gzip: fermata", r.StartsWith("ERRORE") && r.Contains("64 MB"), true);
+
+            // 6. da una pagina web niente link a file (file://server/... manderebbe l'hash della password di Windows)
+            const string Links = "<a href=\"file://192.0.2.1/share/a.html\">uno</a> <a href=\"\\\\192.0.2.1\\share\\b.html\">due</a> <a href=\"file:///C:/x.html\">tre</a> <a href=\"/c.html\">quattro</a>";
+            var web = LincePage.Render(Links, "https://cattivo.it/", 80, false);
+            Check("link a file da una pagina web", string.Join(" ", web.Links.Select(k => k.Url)), "https://cattivo.it/c.html");
+            var local = LincePage.Render(Links, "file:///C:/pagine/indice.html", 80, false);
+            Check("link a file da un file", local.Links.Count, 4);
+
+            // l'agente: un rimando porta solo a siti già permessi
+            var session = new LinceSession(new Terminal(80, 24), Path.Combine(Path.GetTempPath(), "lince-attacchi-storia.txt"));
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var fenceOf = typeof(LinceSession).GetMethod("AgentFence", flags);
+            Check("agente fermo: nessun recinto", fenceOf.Invoke(session, new object[] { site }) == null, true);
+            typeof(LinceSession).GetField("agentSites", flags).SetValue(session, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "127.0.0.1" });
+            var agentFence = (NetFence)fenceOf.Invoke(session, new object[] { site + "fuori" });
+            f = LinceFetch.Get(site + "fuori", null, null, null, agentFence);
+            Check("agente: rimando a un sito non permesso", f.Error != null && f.Error.Contains("localhost") && f.Text == null, true);
+            f = LinceFetch.Get(site + "dentro", null, null, null, agentFence);
+            Check("agente: rimando nello stesso sito", f.Text, "SEGRETO");
+
+            // 7. funzioni tolte dal recinto
+            foreach (var fn in new[] { "(pwd)", "(y-or-n-p \"Vuoi?\")", "(peek-char)", "(listen)", "(clear)" })
+                Check("recinto senza " + fn, Sandbox(lisp, fn, page).StartsWith("ERRORE"), true);
         }
 
         // La scheda vera, con un terminale e due file HTML locali: pagine, link, indietro, avanti, elenco dei link
