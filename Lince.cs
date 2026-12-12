@@ -299,6 +299,7 @@ namespace CorbolPrompt
             { "q", "exit" }, { "esci", "exit" }, { "exit", "exit" }, { "quit", "exit" },
             { "cls", "clear" }, { "pulisci", "clear" }, { "clear", "clear" },
             { "dati", "data" }, { "data", "data" },
+            { "api", "api" }, { "sorgenti", "api" }, { "sources", "api" },
             { "tabelle", "tables" }, { "tables", "tables" },
             { "tab", "table" }, { "tabella", "table" }, { "table", "table" },
             { "lisp", "lisp" },
@@ -449,6 +450,7 @@ namespace CorbolPrompt
                 case "table": return OpenTable(num);
                 case "lisp": return SendToLisp();
                 case "data": return ShowData(num);
+                case "api": return ShowApi(num, out pageStart);
                 case "out":
                     {
                         string url;
@@ -653,7 +655,7 @@ namespace CorbolPrompt
                 if (f.Status >= 400) Fail(L.F("Il sito risponde {0} {1}", "The site answers {0} {1}", f.Status, f.StatusText));
             }
             int w = PageWidth();
-            v.Page = v.Html ? LincePage.Render(v.Body, v.Url, w, v.Whole) : LincePage.RenderText(v.Body, v.Url, w);
+            v.Page = v.Html ? LincePage.Render(v.Body, v.Url, w, v.Whole) : (LincePage.RenderJson(v.Body, v.Url, w) ?? LincePage.RenderText(v.Body, v.Url, w));
             pageStart = compactPages ? EmitCompact(v) : EmitPage(v);
             return 0;
         }
@@ -713,8 +715,8 @@ namespace CorbolPrompt
                 sb.Append("\n\x1b[33m").Append(L.T("Questa pagina la costruisce il JavaScript, ma i suoi dati sono già nell'HTML: «dati» li mostra.",
                                                    "This page is built by JavaScript, but its data is already in the HTML: “data” shows it.")).Append("\x1b[0m\n");
             else if (p.LooksJs && !p.IsSearch)
-                sb.Append("\n\x1b[33m").Append(L.T("Questa pagina la costruisce il JavaScript e nell'HTML non ci sono dati da leggere: «fuori» la apre nel browser.",
-                                                   "This page is built by JavaScript and the HTML has no data to read: “out” opens it in the browser.")).Append("\x1b[0m\n");
+                sb.Append("\n\x1b[33m").Append(L.T("Questa pagina la costruisce il JavaScript e nell'HTML non ci sono dati da leggere: «api» cerca negli script da dove li prende, «fuori» la apre nel browser.",
+                                                   "This page is built by JavaScript and the HTML has no data to read: “api” looks in the scripts for where it gets them, “out” opens it in the browser.")).Append("\x1b[0m\n");
             else if (p.Lines.Count == 0 && v.Body != "") sb.Append("\x1b[90m").Append(L.T("(la pagina non ha testo: forse funziona solo con JavaScript; «fuori» la apre nel browser)",
                                                                                      "(the page has no text: maybe it only works with JavaScript; “out” opens it in the browser)")).Append("\x1b[0m\n");
             if (p.Notice != null) sb.Append("\n\x1b[33m").Append(p.Notice).Append("\x1b[0m\n");
@@ -774,8 +776,8 @@ namespace CorbolPrompt
             var data = cur.Page.Data;
             if (data.Count == 0)
             {
-                Dim(cur.Page.LooksJs ? L.T("Questa pagina non ha dati nascosti: il contenuto lo carica il JavaScript dopo. «fuori» la apre nel browser.",
-                                           "This page has no hidden data: the content is loaded by JavaScript later. “out” opens it in the browser.")
+                Dim(cur.Page.LooksJs ? L.T("Questa pagina non ha dati nascosti: il contenuto lo carica il JavaScript dopo. «api» cerca da dove, «fuori» la apre nel browser.",
+                                           "This page has no hidden data: the content is loaded by JavaScript later. “api” looks for where from, “out” opens it in the browser.")
                                      : L.T("Questa pagina non ha dati nascosti.", "This page has no hidden data."));
                 return 0;
             }
@@ -802,6 +804,52 @@ namespace CorbolPrompt
                 sb.Append('\n');
             }
             sb.Append("\x1b[90m").Append(L.F("── «lisp» porta i dati nella scheda Lisp: (getf {0} :data); da un indirizzo, (web-data url)", "── “lisp” takes the data to the Lisp tab: (getf {0} :data); from an address, (web-data url)", PageVar)).Append("\x1b[0m\n");
+            Emit(sb.ToString());
+            return 0;
+        }
+
+        // «api»: le sorgenti dei dati, cioè gli indirizzi che il JavaScript della pagina chiama (cercati nella pagina e negli
+        // script dello stesso sito, senza eseguirli); «api n» apre la sorgente n, e una risposta JSON si legge come «dati»
+        int ShowApi(string num, out long pageStart)
+        {
+            pageStart = -1;
+            var cur = Current;
+            if (cur == null || cur.Page == null) return NoPage();
+            var page = cur.Page;
+            if (page.Api == null && page.Scripts.Count > 0)
+                Dim(L.F("Leggo {0} script del sito…", "Reading {0} scripts of the site…", Math.Min(page.Scripts.Count, LinceApi.MaxScripts)));
+            var list = LinceApi.Find(page, u => Fetch(u, null), null, () => cancel);
+            if (cancel) { Dim(L.T("Interrotto.", "Stopped.")); return 130; }
+            if (num != null)
+            {
+                int n;
+                if (!int.TryParse(num, out n) || n < 1 || n > list.Count)
+                {
+                    Fail(list.Count == 0 ? L.T("Questa pagina non ha sorgenti di dati.", "This page has no data sources.")
+                                         : L.F("Non c'è la sorgente {0}: la pagina ne ha da 1 a {1}.", "There is no source {0}: the page has sources 1 to {1}.", num, list.Count));
+                    return 1;
+                }
+                var r = list[n - 1];
+                if (r.Kind == "graphql") Dim(L.T("GraphQL di solito vuole una domanda con POST: nel Lisp (http-post url '(:query \"…\")).", "GraphQL usually wants a query sent with POST: in Lisp (http-post url '(:query \"…\"))."));
+                return Navigate(new Visit { Url = r.Url }, true, out pageStart);
+            }
+            var sb = new StringBuilder();
+            if (list.Count == 0)
+            {
+                sb.Append("\x1b[90m").Append(page.Scripts.Count == 0 ? L.T("Nessuna sorgente di dati nella pagina, e non ci sono script del sito da leggere.", "No data sources in the page, and no scripts of the site to read.")
+                    : L.F("Nessuna sorgente di dati trovata nella pagina e in {0} script del sito.", "No data sources found in the page and in {0} scripts of the site.", Math.Min(page.Scripts.Count, LinceApi.MaxScripts)))
+                  .Append(L.T(" «fuori» apre la pagina nel browser.", " “out” opens the page in the browser.")).Append("\x1b[0m\n");
+                Emit(sb.ToString());
+                return 0;
+            }
+            for (int i = 0; i < list.Count; i++)
+            {
+                var r = list[i];
+                sb.Append("\x1b[38;5;67m[api ").Append(i + 1).Append("]\x1b[0m ").Append(r.Url).Append("  \x1b[90m").Append(r.Kind).Append(" · ")
+                  .Append(r.From == "page" ? L.T("pagina", "page") : r.From).Append("\x1b[0m\n");
+            }
+            sb.Append("\x1b[90m── ").Append(L.T("«api n» apre la sorgente n (le risposte JSON si leggono come «dati»); nel Lisp (web-api url) e (http-json \"…\"). Sono indirizzi trovati nel codice: alcuni vogliono parametri o un accesso.",
+                "“api n” opens source n (JSON answers read like “data”); in Lisp (web-api url) and (http-json \"…\"). These are addresses found in the code: some want parameters or a login.")).Append("\x1b[0m\n");
             Emit(sb.ToString());
             return 0;
         }
@@ -840,6 +888,7 @@ namespace CorbolPrompt
                 new[] { L.T("tabelle, tab [n]", "tables, tab [n]"), L.T("le tabelle di dati della pagina; tab n apre la n nella finestra della tabella", "the page's data tables; tab n opens table n in the table window") },
                 new[] { "lisp", L.F("la pagina nella scheda Lisp come {0} (testo, link, tabelle, risultati), da filtrare e mettere in tabella", "the page in the Lisp tab as {0} (text, links, tables, results), to filter and turn into a table", PageVar) },
                 new[] { L.T("dati [n]", "data [n]"), L.T("i dati nascosti nella pagina (il JSON delle pagine fatte in JavaScript), leggibili; n uno solo, intero", "the data hidden in the page (the JSON of pages built by JavaScript), readable; n just one, in full") },
+                new[] { "api [n]", L.T("le sorgenti dei dati: gli indirizzi che il JavaScript della pagina chiama, cercati negli script del sito; api n ne apre una", "the data sources: the addresses the page's JavaScript calls, found in the site's scripts; api n opens one") },
                 new[] { L.T("riassumi", "summary"), L.T("l'assistente riassume la pagina", "the assistant summarizes the page") },
                 new[] { L.T("chiedi …", "ask …"), L.T("una domanda all'assistente sulla pagina", "a question to the assistant about the page") },
                 new[] { L.T("traduci [lingua]", "translate [language]"), L.T("l'assistente traduce la pagina (nella tua lingua, se non ne scrivi una)", "the assistant translates the page (into your language, unless you name one)") },

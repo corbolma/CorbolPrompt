@@ -170,6 +170,15 @@ namespace CorbolPrompt
             });
             // (web-data url): i dati nascosti nella pagina (il JSON delle pagine fatte in JavaScript), (:kind "..." :name "..." :data ...)
             Def("web-data", 1, 1, a => WebData(WebLoad(Str(a[0]), true)));
+            // (web-api url): le sorgenti dei dati, cioè gli indirizzi che il JavaScript della pagina chiama, (:url "..." :kind "api" :from "app.js");
+            // cercate nella pagina e in al massimo 10 script dello stesso sito, senza eseguirli
+            Def("web-api", 1, 1, a =>
+            {
+                var p = WebLoad(Str(a[0]), true);
+                var list = LinceApi.Find(p, u => WebFetch(u), null, () => Interrupt);
+                if (Interrupt) throw new LispInterrupted();
+                return ToList(list.Select(r => (object)ToList(new List<object> { Intern(":url"), r.Url, Intern(":kind"), r.Kind, Intern(":from"), r.From }, null)).ToList(), null);
+            });
             // (web-search "parole"): i risultati di DuckDuckGo, (:title "..." :url "..." :snippet "...")
             Def("web-search", 1, 1, a =>
             {
@@ -537,6 +546,24 @@ $r = @($r | ForEach-Object { if ($null -eq $_) { return }; if (__cpRaw $_) { $c 
             if (!Regex.IsMatch(url, @"^(https?|file)://", RegexOptions.IgnoreCase))
                 url = Regex.IsMatch(url, @"^[a-zA-Z]:[\\/]|^\.{0,2}[\\/]") || System.IO.File.Exists(FullPath(url)) ? new Uri(FullPath(url)).AbsoluteUri : "https://" + url;
             return WebRun(url, whole);
+        }
+
+        // Scarica in un altro thread, così Ctrl+C lo interrompe (null se interrotto)
+        LinceFetch WebFetch(string url)
+        {
+            LinceFetch f = null;
+            HttpWebRequest req = null;
+            var lk = new object();
+            var th = new Thread(() => { f = LinceFetch.Get(url, null, webCookies, r => { lock (lk) req = r; }); }) { IsBackground = true };
+            th.Start();
+            while (!th.Join(100))
+                if (Interrupt)
+                {
+                    lock (lk) if (req != null) try { req.Abort(); } catch { }
+                    th.Join(2000);
+                    return null;
+                }
+            return f;
         }
 
         // Scarica e legge la pagina in un altro thread, così Ctrl+C la interrompe

@@ -64,6 +64,7 @@ namespace CorbolPrompt
             Session();
             LispWeb();
             JsData();
+            JsApi();
             AgentTests();
             if (args.Length > 0 && args[0] == "rete") Network();
             Console.WriteLine(fail == 0 ? "TUTTI OK (" + total + " controlli)" : fail + " FALLITI su " + total);
@@ -505,6 +506,76 @@ namespace CorbolPrompt
                 File.WriteAllText(Path.Combine(dir, "vuota.html"), "<html><body><div id=\"root\"></div><script src=\"a.js\"></script></body></html>");
                 Check("avviso: pagina JavaScript senza dati", run(Path.Combine(dir, "vuota.html")).Contains("the HTML has no data to read"), true);
                 Check("dati: nessuno", run("dati").Contains("This page has no hidden data: the content is loaded by JavaScript later."), true);
+                s.Close();
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+
+        // Le sorgenti dei dati: gli indirizzi scritti negli script
+        const string ApiJs = "const B='/api/v2';fetch(\"/api/prodotti?pagina=1\").then(r=>r.json());axios.post('https://negozio.it/graphql',q);"
+            + "load(\"/dati/listino.json\");img('/static/logo.png');s('/static/app.js');t(`${B}/carrello`);x(\"https://www.google-analytics.com/collect\");"
+            + "y(\"/chi-siamo\");z(\"/wp-json/wp/v2/posts\");w('/api/prodotti?pagina=1');";
+
+        static void JsApi()
+        {
+            var list = new List<ApiRef>();
+            LinceApi.Scan(ApiJs, new Uri("https://www.negozio.it/shop/"), "app.js", list);
+            Check("api: indirizzi trovati", string.Join(" ", list.Select(r => r.Kind + ":" + r.Url)),
+                "api:https://www.negozio.it/api/v2 api:https://www.negozio.it/api/prodotti?pagina=1 graphql:https://negozio.it/graphql json:https://www.negozio.it/dati/listino.json wp-json:https://www.negozio.it/wp-json/wp/v2/posts");
+            Check("api: da dove", list[0].From, "app.js");
+
+            var p = LincePage.Render("<html><head><link rel=\"alternate\" type=\"application/json\" href=\"/wp-json/wp/v2/pages/7\">"
+                + "<script src=\"/js/app.js\"></script><script src=\"https://cdn.negozio.it/b.js\"></script><script src=\"https://www.googletagmanager.com/gtm.js\"></script></head>"
+                + "<body><div id=\"root\"></div><script>fetch('/api/menu')</script></body></html>", "https://www.negozio.it/", 80, false);
+            Check("api: script dello stesso sito", string.Join(" ", p.Scripts), "https://www.negozio.it/js/app.js https://cdn.negozio.it/b.js");
+            Check("api: nella pagina", string.Join(" ", p.InlineApi.Select(r => r.Url)), "https://www.negozio.it/wp-json/wp/v2/pages/7 https://www.negozio.it/api/menu");
+            var asked = new List<string>();
+            var all = LinceApi.Find(p, u => { asked.Add(u); return new LinceFetch { Url = u, Text = u.EndsWith("app.js") ? ApiJs : "nulla", ContentType = "text/javascript" }; }, null, null);
+            Check("api: script letti", asked.Count, 2);
+            Check("api: tutte", all.Count, 7);
+            Check("api: tenute in page.Api", LinceApi.Find(p, u => { asked.Add(u); return null; }, null, null).Count == 7 && asked.Count == 2, true);
+
+            var j = LincePage.RenderJson("[{\"nome\":\"Lampada\",\"prezzo\":19.9}]", "https://a.it/api/x", 80);
+            Check("risposta JSON leggibile", j != null ? j.PlainText : null, "- nome: Lampada\n  prezzo: 19.9");
+            Check("risposta JSON come dati", j.Data.Count, 1);
+            Check("testo che non è JSON", LincePage.RenderJson("ciao", "https://a.it/x", 80), null);
+
+            string dir = Path.Combine(Path.GetTempPath(), "lince-api-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(dir, "dati"));
+                File.WriteAllText(Path.Combine(dir, "app.js"), "fetch('dati/prodotti.json').then(r => r.json())");
+                File.WriteAllText(Path.Combine(dir, "dati", "prodotti.json"), "{\"prodotti\":[{\"nome\":\"Lampada\",\"prezzo\":19.9},{\"nome\":\"Sedia\",\"prezzo\":45}]}");
+                string f = Path.Combine(dir, "vuota.html");
+                File.WriteAllText(f, "<html><body><div id=\"root\"></div><script src=\"app.js\"></script></body></html>");
+                var lisp = new Interp();
+                lisp.Out = x => { };
+                string url = "\"" + f.Replace("\\", "\\\\") + "\"";
+                Func<string, string> ev = src => { try { return Printer.Print(lisp.EvalString(src), true); } catch (Exception ex) { return "ERRORE " + ex.Message; } };
+                Check("web-api", ev("(mapcar (lambda (r) (list (getf r :kind) (getf r :from))) (web-api " + url + "))"), "((\"json\" \"app.js\"))");
+
+                var term = new Terminal(100, 40);
+                var s = new LinceSession(term, Path.Combine(dir, "storia.txt"));
+                s.Output += t => { lock (term.Sync) term.Feed(t); };
+                s.Start(100, 40);
+                Func<string, string> run = cmd =>
+                {
+                    long before;
+                    lock (term.Sync) before = term.ScreenTop + term.CurY;
+                    s.Send(cmd + "\r");
+                    var until = DateTime.Now.AddSeconds(20);
+                    while (s.Busy && DateTime.Now < until) Thread.Sleep(20);
+                    Thread.Sleep(50);
+                    lock (term.Sync) return term.Text((int)before, term.DocLines);
+                };
+                Check("avviso: prova api", run(f).Contains("“api” looks in the scripts for where it gets them"), true);
+                string a = run("api");
+                Check("api: elenco", a.Contains("Reading 1 scripts of the site") && a.Contains("[api 1] file:///") && a.Contains("prodotti.json  json · app.js"), true);
+                string a1 = run("api 1");
+                Check("api 1: JSON leggibile", a1.Contains("prodotti:") && a1.Contains("- nome: Lampada") && a1.Contains("prezzo: 45"), true);
+                Check("api 1: poi dati", run("dati").Contains("Data 1 · JSON"), true);
+                Check("api 5", run("i") != null && run("api 5").Contains("There is no source 5: the page has sources 1 to 1."), true);
                 s.Close();
             }
             finally { try { Directory.Delete(dir, true); } catch { } }

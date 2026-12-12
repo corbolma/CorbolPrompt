@@ -294,6 +294,9 @@ namespace CorbolPrompt
         public string Notice;          // avviso da mostrare in fondo (es. verifica di DuckDuckGo)
         public readonly List<PageData> Data = new List<PageData>();   // i dati nascosti nella pagina (JSON negli <script>)
         public bool LooksJs;           // la pagina la costruisce il JavaScript: nell'HTML c'è poco o niente testo
+        public readonly List<string> Scripts = new List<string>();     // gli script esterni dello stesso sito, per cercarci le sorgenti dei dati
+        public readonly List<ApiRef> InlineApi = new List<ApiRef>();   // le sorgenti trovate nell'HTML e negli script scritti nella pagina
+        public List<ApiRef> Api;       // tutte le sorgenti, anche dagli script esterni; null finché non si cercano
 
         // Il testo senza i colori (per i test e per copiare)
         public string PlainText { get { return string.Join("\n", Lines.Select(Ansi.Strip)); } }
@@ -312,6 +315,7 @@ namespace CorbolPrompt
 
             page.Data.AddRange(LinceData.Extract(doc));
             page.LooksJs = LinceData.LooksJs(doc);
+            LinceApi.FromHtml(doc, baseUri, page);
             var r = new Renderer(page, baseUri, Math.Max(20, width)) { NoNumbers = !numbers };
             if (IsDuckDuckGo(url) && RenderSearch(doc, page, r)) { r.Finish(); return page; }
 
@@ -339,6 +343,19 @@ namespace CorbolPrompt
                 for (int p = 0; p < line.Length; p += width) page.Lines.Add(line.Substring(p, Math.Min(width, line.Length - p)));
             }
             while (page.Lines.Count > 0 && page.Lines[page.Lines.Count - 1].Length == 0) page.Lines.RemoveAt(page.Lines.Count - 1);
+            return page;
+        }
+
+        // Una risposta JSON (un'API aperta con «api n»): leggibile come i dati nascosti; null se non è JSON vero
+        public static LincePage RenderJson(string text, string url, int width)
+        {
+            var d = LinceData.Parse(text.Trim(), "json", "");
+            if (d == null) return null;
+            var page = new LincePage { Url = url, Title = url };
+            bool cut;
+            page.Lines.AddRange(LinceData.Show(d.Value, width, 5000, out cut));
+            if (cut) page.Lines.Add("\x1b[90m" + L.T("… (accorciato: il resto con «lisp» o (http-json url))", "… (shortened: the rest with “lisp” or (http-json url))") + "\x1b[0m");
+            page.Data.Add(d);
             return page;
         }
 
@@ -1248,14 +1265,21 @@ namespace CorbolPrompt
 
         static void Add(List<PageData> list, string kind, string name, string json)
         {
-            if (json.Length < 2 || (json[0] != '{' && json[0] != '[')) return;
-            if (!Strict(json)) return;
+            if (list.Any(x => x.Json == json)) return;
+            var d = Parse(json, kind, name);
+            if (d != null) list.Add(d);
+        }
+
+        // Un blocco di dati da un testo JSON; null se non è JSON vero o è vuoto
+        public static PageData Parse(string json, string kind, string name)
+        {
+            if (json.Length < 2 || json.Length > MaxJson || (json[0] != '{' && json[0] != '[')) return null;
+            if (!Strict(json)) return null;
             object v;
-            try { v = Ser.DeserializeObject(json); } catch { return; }
-            if (Empty(v)) return;
+            try { v = Ser.DeserializeObject(json); } catch { return null; }
+            if (Empty(v)) return null;
             if (kind == "ld+json") name = SchemaType(v);
-            if (list.Any(d => d.Json == json)) return;
-            list.Add(new PageData { Kind = kind, Name = name ?? "", Json = json, Value = v });
+            return new PageData { Kind = kind, Name = name ?? "", Json = json, Value = v };
         }
 
         // JSON vero, come lo vuole json-parse del Lisp (JavaScriptSerializer accetta anche {a:1} e 'x')
@@ -1546,6 +1570,133 @@ namespace CorbolPrompt
                 return s.Length > lim ? s.Substring(0, lim - 1) + "…" : s;
             }
             return Convert.ToString(v, CultureInfo.InvariantCulture);
+        }
+    }
+}
+
+namespace CorbolPrompt
+{
+    // Una sorgente dei dati: un indirizzo che il JavaScript della pagina chiama per avere i dati
+    class ApiRef
+    {
+        public string Url;
+        public string Kind;    // "api", "graphql", "json", "wp-json"
+        public string From;    // dove si è trovato: "page" o il nome dello script
+    }
+
+    // Le sorgenti dei dati delle pagine fatte in JavaScript: gli indirizzi scritti negli script (fetch("/api/..."),
+    // "/graphql", "...json") e nei <link> dell'HTML. Non si esegue niente: si leggono i testi degli script.
+    static class LinceApi
+    {
+        public const int MaxScripts = 10;
+        const int MaxRefs = 150;
+
+        // una stringa tra virgolette che sembra un indirizzo
+        static readonly Regex QuotedRx = new Regex(@"[""'`]((?:https?:)?//[^""'`\s<>]{3,300}|/[A-Za-z0-9_\-.~%]?[^""'`\s<>]{0,300}|[A-Za-z0-9_\-.]{1,60}/[^""'`\s<>]{1,300})[""'`]", RegexOptions.Compiled);
+        static readonly Regex ApiRx = new Regex(@"(^|/)(api|apis|graphql|gql|wp-json|rest|ajax|v[1-9])(/|$|\?)|\.json($|\?)|[?&](format|output)=json", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        static readonly Regex StaticRx = new Regex(@"\.(js|mjs|css|png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|eot|mp4|webm|mp3|map|html?)($|\?)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        static readonly string[] Trackers = { "google-analytics", "googletagmanager", "doubleclick", "facebook.", "sentry", "hotjar", "segment.", "newrelic", "nr-data", "datadoghq", "clarity.ms", "/collect", "amplitude", "mixpanel", "optimizely", "schema.", "w3.org", "example.com", "example.org", "example.net", "%s", "%25s", "%d" };
+
+        // All'apertura della pagina: gli script esterni dello stesso sito e le sorgenti già scritte nella pagina
+        public static void FromHtml(HNode doc, Uri baseUri, LincePage page)
+        {
+            if (baseUri == null) return;
+            foreach (var n in doc.Descendants())
+            {
+                if (n.Tag == "script")
+                {
+                    string src = n.Get("src");
+                    if (!string.IsNullOrEmpty(src))
+                    {
+                        Uri u;
+                        if (Uri.TryCreate(baseUri, src.Trim(), out u) && SameSite(u, baseUri) && !page.Scripts.Contains(u.AbsoluteUri)) page.Scripts.Add(u.AbsoluteUri);
+                    }
+                    else if (n.Kids.Count > 0 && n.Kids[0].IsText) Scan(n.Kids[0].Text, baseUri, "page", page.InlineApi);
+                }
+                else if (n.Tag == "link")
+                {
+                    string type = (n.Get("type") ?? "").ToLowerInvariant(), rel = (n.Get("rel") ?? "").ToLowerInvariant(), href = n.Get("href");
+                    if (string.IsNullOrEmpty(href)) continue;
+                    if (type.Contains("json") || (rel.Contains("preload") && (n.Get("as") ?? "") == "fetch")) AddRef(href, baseUri, "page", page.InlineApi, true);
+                }
+            }
+        }
+
+        // Tutte le sorgenti: quelle della pagina più quelle degli script esterni (al massimo MaxScripts, scaricati con get).
+        // progress riceve il nome di ogni script; stop dice se fermarsi. Il risultato resta in page.Api.
+        public static List<ApiRef> Find(LincePage page, Func<string, LinceFetch> get, Action<string> progress, Func<bool> stop)
+        {
+            if (page.Api != null) return page.Api;
+            var list = new List<ApiRef>(page.InlineApi);
+            Uri baseUri;
+            if (!Uri.TryCreate(page.Url, UriKind.Absolute, out baseUri)) return list;
+            foreach (var src in page.Scripts.Take(MaxScripts))
+            {
+                if (stop != null && stop()) return list;
+                string name = ScriptName(src);
+                if (progress != null) progress(name);
+                var f = get(src);
+                if (f == null || f.Cancelled) return list;
+                if (f.Text == null || f.Error != null) continue;
+                Scan(f.Text, baseUri, name, list);
+            }
+            page.Api = list;
+            return list;
+        }
+
+        public static string ScriptName(string src)
+        {
+            try { var u = new Uri(src); string n = u.Segments.Length > 0 ? Uri.UnescapeDataString(u.Segments[u.Segments.Length - 1]) : u.Host; return n.Length > 0 && n != "/" ? n : u.Host; }
+            catch { return src; }
+        }
+
+        // Le stringhe di un testo JavaScript che sembrano sorgenti di dati
+        public static void Scan(string js, Uri baseUri, string from, List<ApiRef> into)
+        {
+            foreach (Match m in QuotedRx.Matches(js))
+            {
+                if (into.Count >= MaxRefs) return;
+                AddRef(m.Groups[1].Value, baseUri, from, into, false);
+            }
+        }
+
+        static void AddRef(string s, Uri baseUri, string from, List<ApiRef> into, bool sure)
+        {
+            if (s.Contains("${") || s.Contains("{") || s.Contains("\\") || s.Contains("*") || s.StartsWith("//www.w3.org")) return;
+            if (!sure && (!ApiRx.IsMatch(s) || StaticRx.IsMatch(s))) return;
+            string low = s.ToLowerInvariant();
+            if (Trackers.Any(t => low.Contains(t))) return;
+            Uri u;
+            if (!Uri.TryCreate(baseUri, s, out u) || (u.Scheme != "http" && u.Scheme != "https" && !(u.IsFile && baseUri.IsFile))) return;
+            string url = u.AbsoluteUri;
+            if (u.AbsolutePath.Length <= 1 && u.Query.Length == 0) return;
+            if (into.Any(x => x.Url == url)) return;
+            into.Add(new ApiRef { Url = url, Kind = KindOf(low), From = from });
+        }
+
+        static string KindOf(string low)
+        {
+            if (low.Contains("graphql") || Regex.IsMatch(low, @"(^|/)gql(/|$|\?)")) return "graphql";
+            if (low.Contains("wp-json")) return "wp-json";
+            if (Regex.IsMatch(low, @"\.json($|\?)|[?&](format|output)=json")) return "json";
+            return "api";
+        }
+
+        // Stesso sito: lo stesso host o lo stesso dominio (www.esempio.it e static.esempio.it)
+        static bool SameSite(Uri u, Uri page)
+        {
+            if (u.Scheme != "http" && u.Scheme != "https" && !u.IsFile) return false;
+            if (string.Equals(u.Host, page.Host, StringComparison.OrdinalIgnoreCase)) return true;
+            return Domain(u.Host) == Domain(page.Host);
+        }
+
+        static string Domain(string host)
+        {
+            var p = host.ToLowerInvariant().Split('.');
+            if (p.Length <= 2) return host.ToLowerInvariant();
+            // co.uk, com.au...: tre parti
+            int take = p[p.Length - 2].Length <= 3 && p[p.Length - 1].Length == 2 && (p[p.Length - 2] == "co" || p[p.Length - 2] == "com" || p[p.Length - 2] == "org" || p[p.Length - 2] == "net" || p[p.Length - 2] == "gov" || p[p.Length - 2] == "ac") ? 3 : 2;
+            return string.Join(".", p.Skip(p.Length - take));
         }
     }
 }

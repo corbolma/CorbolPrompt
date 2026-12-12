@@ -78,6 +78,7 @@ web-tables url
 web-table url &optional n
 web-page url &key all
 web-data url
+web-api url
 web-search words
 out &optional n &key tab text
 sent-table
