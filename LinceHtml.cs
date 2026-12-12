@@ -14,6 +14,7 @@ using System.Linq;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
 
 namespace CorbolPrompt
 {
@@ -291,6 +292,8 @@ namespace CorbolPrompt
         public bool IsSearch;          // risultati di DuckDuckGo
         public Dictionary<string, string> NextForm;   // campi per "altri risultati" (DuckDuckGo)
         public string Notice;          // avviso da mostrare in fondo (es. verifica di DuckDuckGo)
+        public readonly List<PageData> Data = new List<PageData>();   // i dati nascosti nella pagina (JSON negli <script>)
+        public bool LooksJs;           // la pagina la costruisce il JavaScript: nell'HTML c'è poco o niente testo
 
         // Il testo senza i colori (per i test e per copiare)
         public string PlainText { get { return string.Join("\n", Lines.Select(Ansi.Strip)); } }
@@ -307,6 +310,8 @@ namespace CorbolPrompt
             var b = doc.Find("base");
             if (b != null && !string.IsNullOrEmpty(b.Get("href")) && baseUri != null) try { baseUri = new Uri(baseUri, b.Get("href")); } catch { }
 
+            page.Data.AddRange(LinceData.Extract(doc));
+            page.LooksJs = LinceData.LooksJs(doc);
             var r = new Renderer(page, baseUri, Math.Max(20, width)) { NoNumbers = !numbers };
             if (IsDuckDuckGo(url) && RenderSearch(doc, page, r)) { r.Finish(); return page; }
 
@@ -1184,6 +1189,363 @@ namespace CorbolPrompt
             line.Append(w);
             lineLen += len;
             lineHasText = true;
+        }
+    }
+}
+
+namespace CorbolPrompt
+{
+    // Un blocco di dati nascosto nella pagina: il JSON che le pagine fatte in JavaScript si portano dietro
+    class PageData
+    {
+        public string Kind;    // "ld+json" (schema.org), "next" (__NEXT_DATA__), "json" (altro <script type=application/json>), "state" (window.__X__ = {...})
+        public string Name;    // il tipo schema.org, l'id dello script o il nome della variabile; "" se non c'è
+        public string Json;    // il testo JSON
+        public object Value;   // letto con JavaScriptSerializer: Dictionary<string, object>, object[], string, numeri, bool, null
+    }
+
+    // I dati nascosti delle pagine fatte in JavaScript, senza eseguire niente: si leggono gli <script> che contengono JSON
+    static class LinceData
+    {
+        static readonly JavaScriptSerializer Ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 200 };
+        const int MaxJson = 8 * 1024 * 1024;
+
+        // window.__X__ = ..., self.__X = ..., window["__X__"] = ...
+        static readonly Regex StateRx = new Regex(@"(?:\b(?:window|self|globalThis)\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*[""']([A-Za-z_$][\w$]*)[""']\s*\]))\s*=(?!=)\s*", RegexOptions.Compiled);
+
+        public static List<PageData> Extract(HNode doc)
+        {
+            var list = new List<PageData>();
+            foreach (var s in doc.Descendants().Where(x => x.Tag == "script"))
+            {
+                string raw = s.Kids.Count > 0 && s.Kids[0].IsText ? s.Kids[0].Text : "";
+                if (raw.Length < 2 || raw.Length > MaxJson) continue;
+                string type = (s.Get("type") ?? "").Trim().ToLowerInvariant();
+                string id = s.Get("id") ?? "";
+                if (type == "application/ld+json") Add(list, "ld+json", "", Unwrap(raw));
+                else if (type == "application/json" || type.EndsWith("+json"))
+                    Add(list, id == "__NEXT_DATA__" ? "next" : "json", id, Unwrap(raw));
+                else if (type == "" || type.Contains("javascript") || type == "module")
+                    foreach (Match m in StateRx.Matches(raw))
+                    {
+                        string name = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
+                        string json = Literal(raw, m.Index + m.Length);
+                        if (json != null) Add(list, "state", name, json);
+                    }
+            }
+            return list;
+        }
+
+        // I commenti <!-- --> e //<![CDATA[ attorno al JSON
+        static string Unwrap(string raw)
+        {
+            string t = raw.Trim();
+            if (t.StartsWith("<!--")) t = t.Substring(4);
+            if (t.EndsWith("-->")) t = t.Substring(0, t.Length - 3);
+            t = Regex.Replace(t, @"^\s*(?://\s*)?<!\[CDATA\[|(?://\s*)?\]\]>\s*$", "");
+            return t.Trim();
+        }
+
+        static void Add(List<PageData> list, string kind, string name, string json)
+        {
+            if (json.Length < 2 || (json[0] != '{' && json[0] != '[')) return;
+            if (!Strict(json)) return;
+            object v;
+            try { v = Ser.DeserializeObject(json); } catch { return; }
+            if (Empty(v)) return;
+            if (kind == "ld+json") name = SchemaType(v);
+            if (list.Any(d => d.Json == json)) return;
+            list.Add(new PageData { Kind = kind, Name = name ?? "", Json = json, Value = v });
+        }
+
+        // JSON vero, come lo vuole json-parse del Lisp (JavaScriptSerializer accetta anche {a:1} e 'x')
+        static bool Strict(string s)
+        {
+            int i = 0;
+            if (!StrictValue(s, ref i, 0)) return false;
+            StrictSpace(s, ref i);
+            return i == s.Length;
+        }
+
+        static void StrictSpace(string s, ref int i) { while (i < s.Length && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r' || s[i] == '\uFEFF')) i++; }
+
+        static bool StrictValue(string s, ref int i, int depth)
+        {
+            StrictSpace(s, ref i);
+            if (i >= s.Length || depth > 200) return false;
+            char c = s[i];
+            if (c == '{' || c == '[')
+            {
+                char end = c == '{' ? '}' : ']';
+                i++;
+                StrictSpace(s, ref i);
+                if (i < s.Length && s[i] == end) { i++; return true; }
+                while (true)
+                {
+                    if (c == '{')
+                    {
+                        StrictSpace(s, ref i);
+                        if (i >= s.Length || s[i] != '"' || !StrictString(s, ref i)) return false;
+                        StrictSpace(s, ref i);
+                        if (i >= s.Length || s[i] != ':') return false;
+                        i++;
+                    }
+                    if (!StrictValue(s, ref i, depth + 1)) return false;
+                    StrictSpace(s, ref i);
+                    if (i >= s.Length) return false;
+                    if (s[i] == ',') { i++; continue; }
+                    if (s[i] == end) { i++; return true; }
+                    return false;
+                }
+            }
+            if (c == '"') return StrictString(s, ref i);
+            foreach (var w in new[] { "true", "false", "null" })
+                if (string.CompareOrdinal(s, i, w, 0, w.Length) == 0) { i += w.Length; return true; }
+            var m = NumRx.Match(s, i);
+            if (!m.Success || m.Index != i) return false;
+            i += m.Length;
+            return true;
+        }
+
+        static readonly Regex NumRx = new Regex(@"\G-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?", RegexOptions.Compiled);
+
+        static bool StrictString(string s, ref int i)
+        {
+            for (i++; i < s.Length; i++)
+            {
+                char c = s[i];
+                if (c == '"') { i++; return true; }
+                if (c < ' ') return false;
+                if (c == '\\') i++;
+            }
+            return false;
+        }
+
+        static string SchemaType(object v)
+        {
+            var d = v as Dictionary<string, object>;
+            if (d != null)
+            {
+                object t;
+                if (d.TryGetValue("@type", out t)) return t is object[] ? string.Join(", ", ((object[])t).Select(x => Convert.ToString(x, CultureInfo.InvariantCulture))) : Convert.ToString(t, CultureInfo.InvariantCulture);
+                if (d.TryGetValue("@graph", out t)) return SchemaType(t);
+                return "";
+            }
+            var a = v as object[];
+            if (a != null) return string.Join(", ", a.Select(SchemaType).Where(x => x.Length > 0).Distinct().Take(6));
+            return "";
+        }
+
+        // Dopo "window.__X__ =": un oggetto o un array letterale, oppure JSON.parse("...") con una stringa.
+        // Restituisce il testo JSON, o null se non è JSON (funzioni, undefined, chiavi senza virgolette...).
+        static string Literal(string js, int i)
+        {
+            if (i >= js.Length) return null;
+            if (js[i] == '{' || js[i] == '[')
+            {
+                int e = MatchEnd(js, i);
+                return e < 0 ? null : js.Substring(i, e - i + 1);
+            }
+            var m = Regex.Match(js.Substring(i, Math.Min(40, js.Length - i)), @"^JSON\.parse\(\s*");
+            if (!m.Success) return null;
+            int q = i + m.Length;
+            if (q >= js.Length || (js[q] != '"' && js[q] != '\'' && js[q] != '`')) return null;
+            var sb = new StringBuilder();
+            int k = JsString(js, q, sb);
+            return k < 0 ? null : sb.ToString().Trim();
+        }
+
+        // La parentesi che chiude quella in js[i], saltando le stringhe; -1 se non c'è
+        static int MatchEnd(string js, int i)
+        {
+            int depth = 0;
+            for (int k = i; k < js.Length; k++)
+            {
+                char c = js[k];
+                if (c == '"' || c == '\'' || c == '`')
+                {
+                    char q = c;
+                    for (k++; k < js.Length && js[k] != q; k++) if (js[k] == '\\') k++;
+                    continue;
+                }
+                if (c == '{' || c == '[') depth++;
+                else if (c == '}' || c == ']') { if (--depth == 0) return k; }
+            }
+            return -1;
+        }
+
+        // Una stringa JavaScript che comincia in js[q]: il valore va in sb; restituisce la posizione dopo la virgoletta finale, -1 se non finisce
+        static int JsString(string js, int q, StringBuilder sb)
+        {
+            char quote = js[q];
+            for (int k = q + 1; k < js.Length; k++)
+            {
+                char c = js[k];
+                if (c == quote) return k + 1;
+                if (c != '\\') { sb.Append(c); continue; }
+                if (++k >= js.Length) return -1;
+                char e = js[k];
+                switch (e)
+                {
+                    case 'n': sb.Append('\n'); break;
+                    case 't': sb.Append('\t'); break;
+                    case 'r': sb.Append('\r'); break;
+                    case 'b': sb.Append('\b'); break;
+                    case 'f': sb.Append('\f'); break;
+                    case '0': sb.Append('\0'); break;
+                    case 'x':
+                        if (k + 2 >= js.Length) return -1;
+                        sb.Append((char)Convert.ToInt32(js.Substring(k + 1, 2), 16)); k += 2; break;
+                    case 'u':
+                        if (k + 4 >= js.Length) return -1;
+                        sb.Append((char)Convert.ToInt32(js.Substring(k + 1, 4), 16)); k += 4; break;
+                    case '\n': break;
+                    default: sb.Append(e); break;
+                }
+            }
+            return -1;
+        }
+
+        // Pagina fatta in JavaScript: il <body> ha pochissimo testo e ci sono degli script, oppure c'è il «contenitore» vuoto di React, Vue...
+        public static bool LooksJs(HNode doc)
+        {
+            var body = doc.Find("body") ?? doc;
+            int text = TextLength(body, 0);
+            bool scripts = doc.Descendants().Any(x => x.Tag == "script" && (x.Get("src") != null || (x.Kids.Count > 0 && x.Kids[0].IsText && x.Kids[0].Text.Length > 200)));
+            if (!scripts) return false;
+            if (text < 200) return true;
+            var mount = body.Descendants().FirstOrDefault(x => x.Tag == "div" && Mounts.Contains(x.Get("id") ?? ""));
+            return mount != null && TextLength(mount, 0) < 50 && text < 1500;
+        }
+
+        static readonly HashSet<string> Mounts = new HashSet<string> { "root", "app", "__next", "__nuxt", "___gatsby", "svelte", "main-app", "application" };
+
+        static int TextLength(HNode n, int depth)
+        {
+            int len = 0;
+            foreach (var k in n.Kids)
+            {
+                if (k.IsText) { len += k.Text.Trim().Length; continue; }
+                if (k.Tag == "script" || k.Tag == "style" || k.Tag == "noscript" || k.Tag == "template" || depth > 400) continue;
+                len += TextLength(k, depth + 1);
+            }
+            return len;
+        }
+
+        static bool Empty(object v)
+        {
+            if (v == null) return true;
+            var d = v as Dictionary<string, object>;
+            if (d != null) return d.Count == 0;
+            var a = v as object[];
+            if (a != null) return a.Length == 0;
+            return v is string && ((string)v).Length == 0;
+        }
+
+        // Da dove cominciare a mostrare: di __NEXT_DATA__ interessa props.pageProps (il resto è il motore di Next.js)
+        public static object ShownValue(PageData d, out string from)
+        {
+            from = null;
+            if (d.Kind == "next")
+            {
+                var root = d.Value as Dictionary<string, object>;
+                object props, pp;
+                if (root != null && root.TryGetValue("props", out props) && props is Dictionary<string, object>
+                    && ((Dictionary<string, object>)props).TryGetValue("pageProps", out pp) && !Empty(pp)) { from = "props.pageProps"; return pp; }
+            }
+            return d.Value;
+        }
+
+        public static string Title(PageData d)
+        {
+            string kind = d.Kind == "ld+json" ? "schema.org" : d.Kind == "next" ? "Next.js" : d.Kind == "state" ? L.T("variabile", "variable") : "JSON";
+            return d.Name.Length > 0 ? kind + " · " + d.Name : kind;
+        }
+
+        // Il dato come righe leggibili, stile YAML: «chiave: valore», gli oggetti dentro rientrati, le liste con «- ».
+        // Si saltano i valori vuoti e le chiavi tecniche; le stringhe lunghe si accorciano. Al massimo max righe.
+        public static List<string> Show(object v, int width, int max, out bool cut)
+        {
+            var lines = new List<string>();
+            bool full = false;
+            Write(v, "", lines, Math.Max(30, width), max, ref full, 0);
+            cut = full;
+            return lines;
+        }
+
+        const string Dash = "\x1b[90m-\x1b[0m";
+        static readonly HashSet<string> Noise = new HashSet<string> { "@context", "__typename" };
+
+        static void Write(object v, string indent, List<string> lines, int width, int max, ref bool full, int depth)
+        {
+            var d = v as Dictionary<string, object>;
+            var a = v as object[];
+            if (d != null)
+            {
+                foreach (var kv in d)
+                {
+                    if (Noise.Contains(kv.Key) || Empty(kv.Value)) continue;
+                    if (!Item(indent, "\x1b[36m" + kv.Key + ":\x1b[0m", kv.Value, lines, width, max, ref full, depth)) return;
+                }
+                return;
+            }
+            if (a != null)
+            {
+                foreach (var x in a)
+                {
+                    if (Empty(x)) continue;
+                    if (!Item(indent, Dash, x, lines, width, max, ref full, depth)) return;
+                }
+                return;
+            }
+            Line(indent + Scalar(v, width - indent.Length), lines, max, ref full);
+        }
+
+        // Una voce: «chiave: valore» sulla stessa riga se il valore è semplice, altrimenti il valore sotto, rientrato
+        static bool Item(string indent, string label, object v, List<string> lines, int width, int max, ref bool full, int depth)
+        {
+            if (full) return false;
+            int labelLen = Ansi.Strip(label).Length + 1;
+            if (!(v is Dictionary<string, object>) && !(v is object[]))
+                return Line(indent + label + " " + Scalar(v, width - indent.Length - labelLen), lines, max, ref full);
+            var a = v as object[];
+            if (a != null && a.All(x => x == null || (!(x is Dictionary<string, object>) && !(x is object[]))))
+            {
+                string joined = string.Join(", ", a.Where(x => !Empty(x)).Select(x => Scalar(x, 80)));
+                if (indent.Length + labelLen + Ansi.Strip(joined).Length <= width) return Line(indent + label + " " + joined, lines, max, ref full);
+            }
+            if (depth >= 14) return Line(indent + label + " \x1b[90m…\x1b[0m", lines, max, ref full);
+            if (label == Dash)
+            {
+                // voce di una lista: il primo campo sulla riga del trattino («- nome: Lampada»)
+                int at = lines.Count;
+                Write(v, indent + "  ", lines, width, max, ref full, depth + 1);
+                if (lines.Count > at) lines[at] = indent + label + " " + lines[at].Substring(indent.Length + 2);
+                return !full;
+            }
+            if (!Line(indent + label, lines, max, ref full)) return false;
+            Write(v, indent + "  ", lines, width, max, ref full, depth + 1);
+            return !full;
+        }
+
+        static bool Line(string s, List<string> lines, int max, ref bool full)
+        {
+            if (lines.Count >= max) { full = true; return false; }
+            lines.Add(s);
+            return true;
+        }
+
+        static string Scalar(object v, int room)
+        {
+            if (v == null) return "";
+            if (v is bool) return (bool)v ? "true" : "false";
+            if (v is string)
+            {
+                string s = Regex.Replace((string)v, @"\s+", " ").Trim();
+                int lim = Math.Max(40, room);
+                return s.Length > lim ? s.Substring(0, lim - 1) + "…" : s;
+            }
+            return Convert.ToString(v, CultureInfo.InvariantCulture);
         }
     }
 }

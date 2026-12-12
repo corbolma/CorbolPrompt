@@ -63,6 +63,7 @@ namespace CorbolPrompt
             TableData();
             Session();
             LispWeb();
+            JsData();
             AgentTests();
             if (args.Length > 0 && args[0] == "rete") Network();
             Console.WriteLine(fail == 0 ? "TUTTI OK (" + total + " controlli)" : fail + " FALLITI su " + total);
@@ -429,6 +430,82 @@ namespace CorbolPrompt
                 Check("web-links", ev("(web-links " + url + ")"), "((:n 1 :text \"Istat\" :url \"https://www.istat.it/\"))");
                 Check("web-page", ev("(getf (web-page " + url + ") :title)"), "\"Città\"");
                 Check("web-text di un file che non c'è", ev("(web-text \"" + Path.Combine(dir, "no.html").Replace("\\", "\\\\") + "\")").StartsWith("ERRORE web: file not found"), true);
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+
+        // Pagine fatte in JavaScript: i dati nascosti negli <script>, senza eseguire niente
+        const string JsPage = "<html><head><title>Negozio</title>"
+            + "<script type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@type\":\"Product\",\"name\":\"Lampada\",\"offers\":{\"price\":19.9,\"priceCurrency\":\"EUR\"}}</script>"
+            + "<script src=\"/app.js\"></script></head><body><div id=\"root\"></div>"
+            + "<noscript>Serve JavaScript per usare questo sito, attivalo nel browser e ricarica la pagina per favore.</noscript>"
+            + "<script id=\"__NEXT_DATA__\" type=\"application/json\">{\"props\":{\"pageProps\":{\"items\":[{\"nome\":\"Lampada\",\"prezzo\":19.9},{\"nome\":\"Sedia\",\"prezzo\":45}]}},\"buildId\":\"x1\"}</script>"
+            + "<script>window.__INITIAL_STATE__ = {\"utente\":null,\"carrello\":[\"a\",\"b\"],\"testo\":\"c'è }{ dentro\"}; window.x = function(){};"
+            + "self.__CONF = JSON.parse(\"{\\\"lingua\\\":\\\"it\\\",\\\"tema\\\":\\\"scuro\\\"}\"); window.__BAD__ = {a:1};</script></body></html>";
+
+        static void JsData()
+        {
+            var p = LincePage.Render(JsPage, "https://negozio.it/", 80, false);
+            Check("dati: quanti blocchi", p.Data.Count, 4);
+            Check("dati: tipi", string.Join(" ", p.Data.Select(d => d.Kind + ":" + d.Name)), "ld+json:Product next:__NEXT_DATA__ state:__INITIAL_STATE__ state:__CONF");
+            Check("dati: stringa con le graffe", p.Data[2].Json, "{\"utente\":null,\"carrello\":[\"a\",\"b\"],\"testo\":\"c'è }{ dentro\"}");
+            Check("dati: JSON.parse", p.Data[3].Json, "{\"lingua\":\"it\",\"tema\":\"scuro\"}");
+            Check("pagina JavaScript", p.LooksJs, true);
+            Check("pagina normale non è JavaScript", LincePage.Render("<body><p>" + new string('a', 300) + "</p><script src=\"x.js\"></script></body>", "https://a.it/", 80, false).LooksJs, false);
+            Check("pagina corta senza script non è JavaScript", LincePage.Render("<body><p>Ciao</p></body>", "https://a.it/", 80, false).LooksJs, false);
+            Check("pagina con #root vuoto", LincePage.Render("<body><div id=\"app\"></div><p>" + new string('a', 400) + "</p><script src=\"x.js\"></script></body>", "https://a.it/", 80, false).LooksJs, true);
+            Check("JSON rotto saltato", LincePage.Render("<script type=\"application/ld+json\">{rotto</script>", "https://a.it/", 80, false).Data.Count, 0);
+            Check("ld+json con commenti", LincePage.Render("<script type=\"application/ld+json\"><!-- {\"@type\":\"Event\",\"name\":\"x\"} --></script>", "https://a.it/", 80, false).Data[0].Name, "Event");
+
+            string from;
+            bool cut;
+            var shown = LinceData.Show(LinceData.ShownValue(p.Data[1], out from), 80, 100, out cut).Select(Ansi.Strip).ToList();
+            Check("Next.js da pageProps", from, "props.pageProps");
+            Check("dati leggibili", string.Join("\n", shown), "items:\n  - nome: Lampada\n    prezzo: 19.9\n  - nome: Sedia\n    prezzo: 45");
+            var ld = LinceData.Show(p.Data[0].Value, 80, 100, out cut).Select(Ansi.Strip).ToList();
+            Check("ld+json leggibile, senza @context", string.Join("\n", ld), "@type: Product\nname: Lampada\noffers:\n  price: 19.9\n  priceCurrency: EUR");
+            var st = LinceData.Show(p.Data[2].Value, 80, 100, out cut).Select(Ansi.Strip).ToList();
+            Check("lista corta su una riga, null saltato", string.Join("\n", st), "carrello: a, b\ntesto: c'è }{ dentro");
+            LinceData.Show(p.Data[1].Value, 80, 3, out cut);
+            Check("accorciato", cut, true);
+
+            string dir = Path.Combine(Path.GetTempPath(), "lince-js-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string f = Path.Combine(dir, "negozio.html");
+                File.WriteAllText(f, JsPage);
+                var lisp = new Interp();
+                lisp.Out = x => { };
+                string url = "\"" + f.Replace("\\", "\\\\") + "\"";
+                Func<string, string> ev = src => { try { return Printer.Print(lisp.EvalString(src), true); } catch (Exception ex) { return "ERRORE " + ex.Message; } };
+                Check("web-data", ev("(mapcar (lambda (d) (getf d :kind)) (web-data " + url + "))"), "(\"ld+json\" \"next\" \"state\" \"state\")");
+                Check("web-data: i dati come Lisp", ev("(getf (getf (getf (first (web-data " + url + ")) :data) :offers) :price)"), "19.9");
+                Check("web-page con :data", ev("(length (getf (web-page " + url + ") :data))"), "4");
+
+                var term = new Terminal(100, 40);
+                var s = new LinceSession(term, Path.Combine(dir, "storia.txt"));
+                s.Output += t => { lock (term.Sync) term.Feed(t); };
+                s.Start(100, 40);
+                Func<string, string> run = cmd =>
+                {
+                    long before;
+                    lock (term.Sync) before = term.ScreenTop + term.CurY;
+                    s.Send(cmd + "\r");
+                    var until = DateTime.Now.AddSeconds(20);
+                    while (s.Busy && DateTime.Now < until) Thread.Sleep(20);
+                    Thread.Sleep(50);
+                    lock (term.Sync) return term.Text((int)before, term.DocLines);
+                };
+                Check("avviso: pagina JavaScript con dati", run(f).Contains("This page is built by JavaScript, but its data is already in the HTML: “data” shows it."), true);
+                string all = run("dati");
+                Check("dati: tutti", all.Contains("Data 1 · schema.org · Product") && all.Contains("Data 2 · Next.js · __NEXT_DATA__") && all.Contains("from props.pageProps") && all.Contains("priceCurrency: EUR"), true);
+                Check("dati 4", run("dati 4").Contains("Data 4 · variable · __CONF") , true);
+                Check("dati 9", run("dati 9").Contains("There is no block 9: the page has blocks 1 to 4."), true);
+                File.WriteAllText(Path.Combine(dir, "vuota.html"), "<html><body><div id=\"root\"></div><script src=\"a.js\"></script></body></html>");
+                Check("avviso: pagina JavaScript senza dati", run(Path.Combine(dir, "vuota.html")).Contains("the HTML has no data to read"), true);
+                Check("dati: nessuno", run("dati").Contains("This page has no hidden data: the content is loaded by JavaScript later."), true);
+                s.Close();
             }
             finally { try { Directory.Delete(dir, true); } catch { } }
         }

@@ -298,6 +298,7 @@ namespace CorbolPrompt
             { "h", "help" }, { "?", "help" }, { "aiuto", "help" }, { "help", "help" },
             { "q", "exit" }, { "esci", "exit" }, { "exit", "exit" }, { "quit", "exit" },
             { "cls", "clear" }, { "pulisci", "clear" }, { "clear", "clear" },
+            { "dati", "data" }, { "data", "data" },
             { "tabelle", "tables" }, { "tables", "tables" },
             { "tab", "table" }, { "tabella", "table" }, { "table", "table" },
             { "lisp", "lisp" },
@@ -447,6 +448,7 @@ namespace CorbolPrompt
                 case "tables": return ListTables();
                 case "table": return OpenTable(num);
                 case "lisp": return SendToLisp();
+                case "data": return ShowData(num);
                 case "out":
                     {
                         string url;
@@ -674,6 +676,8 @@ namespace CorbolPrompt
             sb.Append("\n  \x1b[90m");
             if (p.IsSearch) sb.Append(L.F("{0} risultati", "{0} results", p.Results.Count));
             else sb.Append(L.F("{0} righe · {1} link · {2} tabelle", "{0} lines · {1} links · {2} tables", p.Lines.Count, p.Links.Count, p.Tables.Count));
+            if (p.Data.Count > 0) sb.Append(L.F(" · {0} dati", " · {0} data", p.Data.Count));
+            if (p.LooksJs) sb.Append(L.T(" · JavaScript", " · JavaScript"));
             sb.Append("\x1b[0m\n");
             Emit(sb.ToString());
             return start;
@@ -705,12 +709,19 @@ namespace CorbolPrompt
             if (!p.IsSearch) sb.Append("\x1b[90m").Append(v.Url).Append("\x1b[0m\n");
             sb.Append('\n');
             foreach (var l in p.Lines) sb.Append(l).Append('\n');
-            if (p.Lines.Count == 0 && v.Body != "") sb.Append("\x1b[90m").Append(L.T("(la pagina non ha testo: forse funziona solo con JavaScript; «fuori» la apre nel browser)",
+            if (p.LooksJs && p.Data.Count > 0)
+                sb.Append("\n\x1b[33m").Append(L.T("Questa pagina la costruisce il JavaScript, ma i suoi dati sono già nell'HTML: «dati» li mostra.",
+                                                   "This page is built by JavaScript, but its data is already in the HTML: “data” shows it.")).Append("\x1b[0m\n");
+            else if (p.LooksJs && !p.IsSearch)
+                sb.Append("\n\x1b[33m").Append(L.T("Questa pagina la costruisce il JavaScript e nell'HTML non ci sono dati da leggere: «fuori» la apre nel browser.",
+                                                   "This page is built by JavaScript and the HTML has no data to read: “out” opens it in the browser.")).Append("\x1b[0m\n");
+            else if (p.Lines.Count == 0 && v.Body != "") sb.Append("\x1b[90m").Append(L.T("(la pagina non ha testo: forse funziona solo con JavaScript; «fuori» la apre nel browser)",
                                                                                      "(the page has no text: maybe it only works with JavaScript; “out” opens it in the browser)")).Append("\x1b[0m\n");
             if (p.Notice != null) sb.Append("\n\x1b[33m").Append(p.Notice).Append("\x1b[0m\n");
             var tips = new List<string>();
             if (p.Links.Count > 0) tips.Add(L.F("{0} link: scrivi il numero per aprirne uno", "{0} links: type a number to open one", p.Links.Count));
             if (p.Tables.Count > 0) tips.Add(p.Tables.Count == 1 ? L.T("«tab» apre la tabella", "“tab” opens the table") : L.F("{0} tabelle: «tabelle» le elenca", "{0} tables: “tables” lists them", p.Tables.Count));
+            if (p.Data.Count > 0 && !p.LooksJs) tips.Add(p.Data.Count == 1 ? L.T("«dati» per i dati nascosti", "“data” for the hidden data") : L.F("«dati»: {0} blocchi di dati nascosti", "“data”: {0} blocks of hidden data", p.Data.Count));
             if (p.IsSearch && p.NextForm != null) tips.Add(L.T("«+» per altri risultati", "“+” for more results"));
             if (p.Trimmed) tips.Add(L.T("solo il contenuto principale: «t» per la pagina intera", "main content only: “t” for the whole page"));
             if (at > 0 || (visits.Count > 0 && !visits.Contains(v))) tips.Add(L.T("«i» indietro", "“b” back"));
@@ -755,6 +766,46 @@ namespace CorbolPrompt
             return 0;
         }
 
+        // «dati [n]»: i dati nascosti nella pagina (JSON negli <script>), leggibili; senza n tutti i blocchi, accorciati
+        int ShowData(string num)
+        {
+            var cur = Current;
+            if (cur == null || cur.Page == null) return NoPage();
+            var data = cur.Page.Data;
+            if (data.Count == 0)
+            {
+                Dim(cur.Page.LooksJs ? L.T("Questa pagina non ha dati nascosti: il contenuto lo carica il JavaScript dopo. «fuori» la apre nel browser.",
+                                           "This page has no hidden data: the content is loaded by JavaScript later. “out” opens it in the browser.")
+                                     : L.T("Questa pagina non ha dati nascosti.", "This page has no hidden data."));
+                return 0;
+            }
+            int only = 0;
+            if (num != null && (!int.TryParse(num, out only) || only < 1 || only > data.Count))
+            {
+                Fail(L.F("Non c'è il blocco {0}: la pagina ne ha da 1 a {1}.", "There is no block {0}: the page has blocks 1 to {1}.", num, data.Count));
+                return 1;
+            }
+            int w = PageWidth();
+            int max = only > 0 ? 5000 : data.Count == 1 ? 400 : 40;
+            var sb = new StringBuilder();
+            for (int i = 0; i < data.Count; i++)
+            {
+                if (only > 0 && i != only - 1) continue;
+                var d = data[i];
+                string from;
+                object v = LinceData.ShownValue(d, out from);
+                sb.Append("\x1b[1m").Append(L.F("Dati {0}", "Data {0}", i + 1)).Append(" · ").Append(LinceData.Title(d)).Append("\x1b[0m \x1b[90m(")
+                  .Append(Size(Encoding.UTF8.GetByteCount(d.Json))).Append(from != null ? ", " + L.F("da {0}", "from {0}", from) : "").Append(")\x1b[0m\n");
+                bool cut;
+                foreach (var line in LinceData.Show(v, w, max, out cut)) sb.Append(line).Append('\n');
+                if (cut) sb.Append("\x1b[90m").Append(L.F("… «dati {0}» per vederlo tutto", "… “data {0}” to see all of it", i + 1)).Append("\x1b[0m\n");
+                sb.Append('\n');
+            }
+            sb.Append("\x1b[90m").Append(L.F("── «lisp» porta i dati nella scheda Lisp: (getf {0} :data); da un indirizzo, (web-data url)", "── “lisp” takes the data to the Lisp tab: (getf {0} :data); from an address, (web-data url)", PageVar)).Append("\x1b[0m\n");
+            Emit(sb.ToString());
+            return 0;
+        }
+
         int ListHistory()
         {
             if (visits.Count == 0) return NoPage();
@@ -788,6 +839,7 @@ namespace CorbolPrompt
                 new[] { "c", L.T("cronologia delle pagine di questa scheda", "history of the pages in this tab") },
                 new[] { L.T("tabelle, tab [n]", "tables, tab [n]"), L.T("le tabelle di dati della pagina; tab n apre la n nella finestra della tabella", "the page's data tables; tab n opens table n in the table window") },
                 new[] { "lisp", L.F("la pagina nella scheda Lisp come {0} (testo, link, tabelle, risultati), da filtrare e mettere in tabella", "the page in the Lisp tab as {0} (text, links, tables, results), to filter and turn into a table", PageVar) },
+                new[] { L.T("dati [n]", "data [n]"), L.T("i dati nascosti nella pagina (il JSON delle pagine fatte in JavaScript), leggibili; n uno solo, intero", "the data hidden in the page (the JSON of pages built by JavaScript), readable; n just one, in full") },
                 new[] { L.T("riassumi", "summary"), L.T("l'assistente riassume la pagina", "the assistant summarizes the page") },
                 new[] { L.T("chiedi …", "ask …"), L.T("una domanda all'assistente sulla pagina", "a question to the assistant about the page") },
                 new[] { L.T("traduci [lingua]", "translate [language]"), L.T("l'assistente traduce la pagina (nella tua lingua, se non ne scrivi una)", "the assistant translates the page (into your language, unless you name one)") },

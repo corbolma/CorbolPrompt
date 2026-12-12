@@ -168,6 +168,8 @@ namespace CorbolPrompt
                 if (p == null) throw new LispError("sent-page: nessuna pagina; in una scheda WebLince scrivi «lisp»");
                 return PagePlist(p, Truthy(KeyArg(a, 0, ":brief", null)));
             });
+            // (web-data url): i dati nascosti nella pagina (il JSON delle pagine fatte in JavaScript), (:kind "..." :name "..." :data ...)
+            Def("web-data", 1, 1, a => WebData(WebLoad(Str(a[0]), true)));
             // (web-search "parole"): i risultati di DuckDuckGo, (:title "..." :url "..." :snippet "...")
             Def("web-search", 1, 1, a =>
             {
@@ -568,11 +570,20 @@ $r = @($r | ForEach-Object { if ($null -eq $_) { return }; if (__cpRaw $_) { $c 
                 items.AddRange(new object[] { Intern(":text"), text.Length > 200 ? text.Substring(0, 200).TrimEnd() + "…" : text,
                     Intern(":links"), (long)p.Links.Count, Intern(":tables"), (long)p.Tables.Count });
                 if (p.IsSearch) items.AddRange(new object[] { Intern(":results"), (long)p.Results.Count });
+                if (p.Data.Count > 0) items.AddRange(new object[] { Intern(":data"), (long)p.Data.Count });
                 return ToList(items, null);
             }
             items.AddRange(new object[] { Intern(":text"), text, Intern(":links"), WebLinks(p), Intern(":tables"), ToList(p.Tables.Select(t => TableToLisp(t)).ToList(), null) });
             if (p.IsSearch) items.AddRange(new object[] { Intern(":results"), SearchResults(p) });
+            if (p.Data.Count > 0) items.AddRange(new object[] { Intern(":data"), WebData(p) });
             return ToList(items, null);
+        }
+
+        // I blocchi di dati della pagina: (:kind "ld+json" :name "Product" :data <il JSON come dati Lisp>)
+        object WebData(LincePage p)
+        {
+            return ToList(p.Data.Select(d => (object)ToList(new List<object> { Intern(":kind"), d.Kind, Intern(":name"), d.Name,
+                Intern(":data"), new JsonReader(this, d.Json).ReadAll() }, null)).ToList(), null);
         }
 
         object SearchResults(LincePage p)
