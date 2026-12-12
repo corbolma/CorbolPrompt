@@ -456,6 +456,8 @@ namespace CorbolPrompt
             string asked = null;
             it.OutHook = (n, tab) => { asked = n + "|" + tab; return n == 1 ? (string)it.Intern("*t*").Value : null; };
             Check("(length (out))", "2");
+            // length dà sempre un intero che si confronta e si somma (prima per le stringhe era un int di C#: «non è un numero»)
+            Check("(list (< 0 (length \"ab\")) (+ 1 (length \"ab\")) (< 0 (length #(1 2))) (type-of (length \"ab\")))", "(t 3 t integer)");
             CheckValue("OutHook", asked, "1|");
             Check("(:nome (car (out :tab \"pwsh\")))", "\"Mario Rossi\"");
             CheckValue("OutHook con la scheda", asked, "1|pwsh");

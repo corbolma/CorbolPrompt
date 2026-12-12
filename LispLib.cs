@@ -228,8 +228,9 @@ namespace CorbolPrompt
             Def("list", 0, -1, a => ToList(a.ToList(), null));
             Def("list*", 1, -1, a => ToList(a.Take(a.Length - 1).ToList(), a[a.Length - 1]));
             Def("make-list", 1, -1, a => ToList(Enumerable.Repeat(KeyArg(a, 1, ":initial-element", null), Num.ToInt(a[0])).ToList(), null));
-            Def("length", 1, 1, a => a[0] is string ? ((string)a[0]).Length : a[0] is object[] ? ((object[])a[0]).Length :
-                                     a[0] is Dictionary<object, object> ? ((Dictionary<object, object>)a[0]).Count : (object)(long)ListItems(a[0]).Count);
+            // sempre un long: con l'operatore ?: le stringhe davano un int, che (< 0 (length "ab")) non riconosceva come numero
+            Def("length", 1, 1, a => (object)(long)(a[0] is string ? ((string)a[0]).Length : a[0] is object[] ? ((object[])a[0]).Length :
+                                     a[0] is Dictionary<object, object> ? ((Dictionary<object, object>)a[0]).Count : ListItems(a[0]).Count));
             Def("list-length", 1, 1, a => (long)ListItems(a[0]).Count);
             Def("nth", 2, 2, a => { var c = NthCdr(a[1], Num.ToInt(a[0])) as Cons; return c == null ? null : c.Car; });
             Def("nthcdr", 2, 2, a => NthCdr(a[1], Num.ToInt(a[0])));
