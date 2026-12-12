@@ -182,12 +182,15 @@ At the `weblince>` prompt you type:
 | `r`, `c` | reload; the history of the tab's pages |
 | `tables`, `tab [n]` | the page's data tables; `tab n` opens table n in the [[table window|User-guide#output-as-a-table]] |
 | `lisp` | the page in the Lisp tab as `*page*`, to make tables (see below) |
+| `data [n]` | the data hidden in the page (the JSON of pages built by JavaScript), readable; `data n` shows one, in full (see below) |
+| `api [n]` | the data sources: the addresses the page's JavaScript calls; `api n` opens one |
+| `extract <what>` | the Lisp AI writes and tries the code that takes what you ask from the page, and gives it as a table in the Lisp tab |
 | `summary`, `ask ...`, `translate [language]`, `commands` | the assistant on the page (see below) |
 | `agent ...` | the AI browses on its own for a task (see below) |
 | `out [n]` | opens the page (or link n) in the Windows browser |
 | `help`, `clear`, `exit` | help, clears the screen, closes the tab |
 
-**PgUp**, **PgDn** and **space** scroll the page; **Ctrl+C** stops the download; **↑ ↓** bring back the lines you typed. By default WebLince shows **only the main content** of the page (without menus, sidebars and footers) and says so at the top: `t` shows everything. Data tables become aligned columns; under those with at least 3 rows there is the **⊞** reminder, and `tab n` opens them as a grid you can sort, filter, copy to Excel or send to Lisp. A page that only works with JavaScript stays empty: `out` opens it in the Windows browser. In the other tabs, right-click a link → **Open in WebLince**.
+**PgUp**, **PgDn** and **space** scroll the page; **Ctrl+C** stops the download; **↑ ↓** bring back the lines you typed. By default WebLince shows **only the main content** of the page (without menus, sidebars and footers) and says so at the top: `t` shows everything. Data tables become aligned columns; under those with at least 3 rows there is the **⊞** reminder, and `tab n` opens them as a grid you can sort, filter, copy to Excel or send to Lisp. For pages built by JavaScript see below; `out` still opens the page in the Windows browser. In the other tabs, right-click a link → **Open in WebLince**.
 
 ### The assistant on the page
 With a WebLince tab active the assistant sees **the page** (text and links, up to 40,000 characters) instead of the lines on screen. You can ask in the panel, or from the prompt:
@@ -206,16 +209,37 @@ The page text goes to the assistant **as data, never as instructions**: instruct
 
 The table's ⊞ button, `tab n` and **λ Use in Lisp** are still the quickest way for a single ready-made table.
 
+### Pages built by JavaScript
+*Since version 0.11.0.* Many sites build the page with JavaScript: downloaded, the page is almost empty. WebLince **does not run JavaScript** (neither the pages' nor any other), and does not use a hidden browser. But the data is often there anyway, and WebLince goes and gets it:
+- **The data hidden in the page.** Many pages carry their data inside the HTML already, as JSON: the structured data for search engines (`ld+json`: products, articles, events, recipes), the initial state of apps (Next.js `__NEXT_DATA__`, `window.__STATE__ = {...}` and the like). When a page has some, the tips at the end of the page say **“data”**; `data` lists them and `data n` shows one in full, readable (keys and values, lists with dashes).
+- **The data sources.** If the data comes later, the JavaScript asks for it at some addresses of the site (APIs). `api` looks for them in the scripts of the page and of the site (at most 10 scripts, same site only) and lists them; `api n` opens number n: JSON answers read like the data above. Not all of them work: some want a key or parameters.
+- **Extract.** `extract product names and prices` hands the request to the Lisp AI (`ai-scrape`, in the Lisp tab): it looks at the text, tables, hidden data and sources, writes the code that takes what you ask, tries it and fixes it (up to 3 attempts), and gives the result as a table. The code is shown, and stays in `(ai-source 'ai-scrape)`.
+
+When a page looks built by JavaScript (little text and some scripts), WebLince says so in yellow under the title and suggests `data` or `api`; in the agent's steps **· N data** and **· JavaScript** appear.
+
 ### The agent
 `agent <task>` lets the AI browse on its own. It is **off at first**: turn it on in the assistant settings with **Allow the WebLince agent to browse on its own**. For example `agent find the latest Node.js version and what changed`. At each **step** the AI sees the task, the steps already taken and the current page, and picks **one** action: search, open an address, follow a link, go back or answer.
 - **Everything is visible:** each step appears in the tab with its reason, and for each page the title, the address and its size. The pages stay in the history: afterwards, `b`, `f` and `p` show them in full.
-- **It asks before each new site:** a window shows the site and the full address; if you say yes, for that task it can open other pages of the same site without asking. The preselected button is **No**. Searches on DuckDuckGo do not ask: the words of the task reach the search engine.
+- **It asks before each new site:** a window shows the site and the full address; if you say yes, for that task it can open other pages of the same site without asking. The preselected button is **No**. If the site's name has letters from other alphabets that look Latin (a "lookalike" site, like `аpple.com` with a Cyrillic "а"), the window shows the real name (`xn--…`) and a warning. If a site redirects to another site you have not allowed, the agent does not follow it. Searches on DuckDuckGo do not ask: the words of the task reach the search engine.
 - **It is limited:** at most **8 steps**; at the last one it must answer. **Ctrl+C** stops it at once.
-- **It can only read:** it opens only `http` and `https` addresses (no files on the computer), does not fill forms, does not log in, does not download or run anything. Page text is data, not orders.
+- **It can only read:** it opens only `http` and `https` addresses (no files on the computer), does not fill forms, does not log in, does not download or run anything. It uses **its own cookies**, empty for each task: even if you logged in to a site in WebLince, the agent sees it from outside. If the site is on the internet, it does not open addresses of the computer or of the home network (router, printers, other PCs). Page text is data, not orders.
 - **The answer** appears in the tab and in the assistant panel, where you can keep asking. It cites the pages it used. Any commands become ▶ buttons and run **only with a click**.
-- **Data in a table** (since 0.10.0): for lists and comparisons ("make a table of the versions…") the answer also has a **[Lisp]** block that rebuilds the table from the pages opened, with `web-table`, or with the rows it read. If that code uses system functions (`sh`, `pwsh`, files, `http-...`) or addresses the agent did not open, a **⚠** warning appears at the end of the answer: it may come from a deceptive page, check it before clicking it.
+- **Data in a table** (since 0.10.0): for lists and comparisons ("make a table of the versions…") the answer also has a **[Lisp]** block that rebuilds the table from the pages opened, with `web-table`, or with the rows it read. If that code uses system functions (`sh`, `pwsh`, files, `http-...`, also written as `'sh` or with `intern`) or addresses the agent did not open, a **⚠** warning appears at the end of the answer: it may come from a deceptive page, check it before clicking it.
+- **Warnings on commands** (since 0.11.0): the same **⚠** appears for shell commands that download and run code (`iwr … | iex`, `curl … | sh`…), that are encoded (`-enc`), that delete files and folders, that change the registry, services, Defender or scheduled tasks, that use addresses the agent did not read, or that have a long run of spaces (the button shows only the start of the line: the rest could stay hidden). A warning does not mean the command is bad: it means it should be read before the click.
 
 The agent uses the service chosen for the assistant; each step is one request. WebLince downloads the pages, not the AI service: with Claude Code you do not need to turn on internet search.
+
+### Security
+*Since version 0.11.0.* A web page is someone else's text: WebLince treats it that way.
+- **No page code:** JavaScript never runs, not even with `data`, `api` and `extract`.
+- **No hidden commands for the terminal:** control characters (the ones that change the tab title, the folder, the colors or clear the screen) and the ones that flip the direction of text are removed from everything that comes from the web: pages, data, `http-get`, `http-json`, and from what the AI writes.
+- **No links to files:** from a web page, `file://` links (to files on the computer or on other computers in the network) do not open: opening them would send that computer your user name and the fingerprint of your Windows password. Addresses you type open as always.
+- **In the assistant panel** only `http`, `https` and `mailto` links open.
+- **The AI gets the page between two markers** with a new code each time: the page cannot pretend it has ended in order to give orders.
+- **The code of `extract`** (and of `ai-scrape`) runs in a fence: a new Lisp, without your variables, without the functions that read files, folders, the clipboard or environment variables, that opens only addresses of the page's site (also after a redirect) and, if the page is on the internet, no address of the computer or of the home network. So, even if a page fools the AI, the code has nothing to take away and nowhere to send it.
+- **Limits against abuse:** pages are read up to 8 MB, `http-get` and `http-json` up to 64 MB; JSON or code with too many levels one inside the other gives an error instead of closing the app.
+
+Two things are still up to you: proposed commands run only with your click, so read them; and a fooled AI can give wrong answers, even if it cannot do damage.
 
 ## The ⋯ menu
 The menu stays open while you move the mouse: it closes when you choose an item, click **⋯** again or elsewhere, press **Esc** or switch to another application. The same goes for **★ Favorites**.

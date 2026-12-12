@@ -15,7 +15,7 @@ Funzionano colori, programmi a schermo intero (vi, less, edit...), cronologia sc
 - **assistente IA**: spiega errori e output e propone comandi, che esegui tu con un clic (Claude Code, API Claude, servizi compatibili OpenAI o un modello locale sul PC); con Claude Code, se lo permetti, può anche cercare su internet
 - **annulla dei comandi**: accanto a ogni comando i file che ha creato, modificato o eliminato nella cartella, con **↶ Annulla** e le differenze
 - **ogni output diventa una tabella**: l'output di un comando (PowerShell, `dir`, `tasklist`, JSON, CSV...) in una griglia da ordinare, filtrare, copiare in Excel, mettere in un grafico, mandare al Lisp o all'assistente, senza rilanciarlo
-- **WebLince**, un browser testuale come Lynx in una scheda: link numerati, ricerca, solo il contenuto principale; l'assistente riassume, risponde e traduce la pagina, e un **agente** può navigare da solo per un compito, sotto i tuoi occhi
+- **WebLince**, un browser testuale come Lynx in una scheda: link numerati, ricerca, solo il contenuto principale; l'assistente riassume, risponde e traduce la pagina, e un **agente** può navigare da solo per un compito, sotto i tuoi occhi; dalle pagine fatte in JavaScript prende i dati senza eseguire il JavaScript
 - **preferiti**: i comandi da riusare, con descrizione, suggeriti in base alla shell della scheda
 - **Apri in CorbolPrompt** nel menu del tasto destro delle cartelle di Esplora file
 - le schede si riaprono alla riapertura, nelle loro cartelle

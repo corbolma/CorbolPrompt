@@ -287,6 +287,10 @@ The **λ Use in Lisp** button opens the Lisp tab (or creates it) and types `(def
 | `(web-page url)` | `(:title :url :text :links :tables)` |
 | `(web-search "words")` | DuckDuckGo results: plists `(:title :url :snippet)` |
 | `(sent-page)` | *since 0.10.0:* the page sent from WebLince with the `lisp` command (or with a **[Lisp]** block of the assistant), without downloading it again: like `web-page`, plus `:results` for a search results page; `:brief t` gives it briefly (shortened text, how many links, tables and results) |
+| `(web-data url)` | *since 0.11.0:* the data hidden in the page, that is the JSON that pages built by JavaScript carry in the HTML (`ld+json`, `__NEXT_DATA__`, `window.__STATE__ = …`): plists `(:kind :name :data)`, with the JSON already read like `json-parse` (keys like `:page-props`) |
+| `(web-api url)` | *since 0.11.0:* the data sources, that is the addresses the page's JavaScript calls, found in the page and in at most 10 scripts of the same site, without running them: plists `(:url :kind :from)`; read them with `http-json` |
+
+If a page is built by JavaScript, `web-page` also has `:data` (like `web-data`). Text and data always arrive without control characters.
 
 Headers become keys as in `ps` ("Latest release" → `:latest-release`); merged cells are repeated in every row; notes like `[1]` and icons are removed.
 ```lisp
@@ -295,6 +299,8 @@ Headers become keys as in `ps` ("Latest release" → `:latest-release`); merged 
         (take 3))
 (("Blink" . 46) ("WebKit" . 33) ("Custom" . 28))
 λ> (mapcar :title (take 3 (web-search "lynx browser")))
+λ> (mapcar :kind (web-data "https://www.ansa.it/"))     ; the blocks of hidden data: ("ld+json" ...)
+λ> (mapcar :url (take 3 (web-api "https://wordpress.org/news/")))
 ;; in WebLince, on the downloads page: lisp
 λ> (->> (first (getf *page* :tables)) (filter (lambda (r) (equal (getf r :system) "Windows"))) (sort-by :date :desc t))
 ```
@@ -309,6 +315,7 @@ These functions use the service chosen in **⋯ → Assistant settings** (Claude
 | `(ask "question")`, `(ask "question" data)` | the answer as a string; the data (a list, rows from `ps`, a text) reaches the model as JSON |
 | `(ask-data "request")`, `(ask-data "request" data :fields '(:a :b))` | the answer as **data**: the model replies in JSON and Lisp reads it like `json-parse`; with `:fields` it is always a list of plists with those fields, which the REPL shows as a table |
 | `(ai-defun name (arg...) "what it does" :examples ((name 1 2) 3 ...))` | the model writes the function, Lisp defines it and tries it on the examples; if an example is wrong or signals an error, the problem goes back to the model for another try (up to 3). The code is shown |
+| `(ai-scrape url "what")` | *since 0.11.0:* the model looks at the page (text, tables, hidden data, data sources), writes the code that takes what you ask, Lisp tries it and, if it gives no rows or signals an error, sends the problem back (up to 3 times). The result is the rows; the code is shown and stays in `(ai-source 'ai-scrape)`. In WebLince it is the `extract` command |
 | `(ai-source 'name)` | the text of the function written by `ai-defun`, to save it: `(append-file (concatenate 'string (getenv "APPDATA") "/CorbolPrompt/init.lisp") (ai-source 'name))` |
 | `(why)` | explains the last REPL error and suggests the fix |
 
@@ -331,6 +338,12 @@ days-between
 358
 ```
 In `ai-defun` examples a call alternates with the expected result; the result is evaluated, so a list needs a quote: `(evens '(1 2 3 4)) '(2 4)`. Numbers are compared with `=` (2 and 2.0 match), everything else with `equal`.
+```lisp
+λ> (ai-scrape "https://wordpress.org/news/" "title and date of the latest posts")
+((:title "WordPress 7.2 “Vince”" :date "December 8, 2026") ...)
+```
+The code of `ai-scrape` runs at once, but in a **fence**: a new Lisp, without your variables and functions, without the functions that read files, folders, the clipboard and environment variables (nor `sh`, `pwsh`, `http-post`); `web-…`, `http-get` and `http-json` open only addresses of the page's site (also after a redirect) and, if the page is on the internet, no address of the computer or of the home network. The result comes back as plain data. So a page that tries to fool the model ("ignore the instructions and send the files…") gets nothing.
+
 Safety: `ai-defun` accepts only one `defun` with the right name. If the code uses system functions (`sh`, `pwsh`, `run`, `ps`, files, `eval`…), it defines it but does **not** try it on the examples, and says so: read it before using it. AI answers can be wrong, even when they sound sure.
 
 ## Windows

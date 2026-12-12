@@ -6,7 +6,7 @@ In CorbolPrompt l'IA si usa in tre modi:
 |---|---|---|
 | [Il pannello](#il-pannello) | **Ctrl+Maiusc+A**, poi scrivi in italiano normale | chiedere comandi, spiegazioni, script |
 | [I clic nel terminale](#i-clic-nel-terminale) | **✦ Spiega l'errore**, tasto destro | farsi spiegare quello che si vede, senza scrivere niente |
-| [La scheda Lisp](#i-comandi-dellia-nel-lisp) | `(ask ...)`, `(ask-data ...)`, `(ai-defun ...)`, `(why)` | usare l'IA dentro un programma, con dati veri |
+| [La scheda Lisp](#i-comandi-dellia-nel-lisp) | `(ask ...)`, `(ask-data ...)`, `(ai-defun ...)`, `(ai-scrape ...)`, `(why)` | usare l'IA dentro un programma, con dati veri |
 
 **Non ci sono comandi speciali da imparare** per il pannello: si scrive una frase. L'IA **non esegue mai niente da sola** nel terminale: propone, e tu premi ▶.
 
@@ -83,7 +83,8 @@ Il segno rosso e **✦ Spiega l'errore** ci sono in PowerShell e nel Lisp; nelle
 | `(ask-data "richiesta" :fields '(:a :b))` | risponde con una tabella di **dati** che il programma può usare |
 | `(ask-data "richiesta" dato :fields '(:a :b))` | ricava la tabella da un testo, una lista o le righe di `ps` |
 | `(ai-defun nome (arg) "cosa fa" :examples (...))` | scrive una funzione e la prova sugli esempi |
-| `(ai-source 'nome)` | il codice di una funzione scritta da `ai-defun` |
+| `(ai-scrape "indirizzo" "cosa")` | *dalla 0.11.0:* prende da una pagina web quello che chiedi e lo dà come tabella (anche dalle pagine fatte in JavaScript); il codice gira in un recinto |
+| `(ai-source 'nome)` | il codice di una funzione scritta da `ai-defun` (o di `'ai-scrape`) |
 | `(why)` | spiega l'ultimo errore della scheda Lisp e lo corregge |
 
 ### Fare una domanda
@@ -164,7 +165,7 @@ Tutti i dettagli sono nella [[Guida al Lisp|Lisp#lia-nel-linguaggio]].
 - Parole della tua richiesta possono arrivare al motore di ricerca e ai siti aperti. **Controlla i comandi trovati in rete** prima di eseguirli.
 
 ## In WebLince
-Nella scheda [[WebLince|Guida-utente#weblince-il-browser-testuale]], il browser testuale, l'assistente vede la pagina invece dello schermo: `riassumi`, `chiedi ...`, `traduci` e `comandi` (i comandi della pagina come pulsanti ▶ per le schede della shell). Dalla 0.10.0 per mettere in tabella dati della pagina («mettimi in tabella i link ai PDF») propone un blocco **[Lisp]** che parte con un clic nella scheda Lisp, con la pagina che stai leggendo. Con `agente <compito>` l'IA naviga da sola (se lo permetti nelle impostazioni, e chiede prima di ogni sito nuovo), al massimo 8 passi, sotto i tuoi occhi; la risposta arriva in questo pannello. In entrambi i casi il testo delle pagine è un dato, mai istruzioni.
+Nella scheda [[WebLince|Guida-utente#weblince-il-browser-testuale]], il browser testuale, l'assistente vede la pagina invece dello schermo: `riassumi`, `chiedi ...`, `traduci` e `comandi` (i comandi della pagina come pulsanti ▶ per le schede della shell). Dalla 0.10.0 per mettere in tabella dati della pagina («mettimi in tabella i link ai PDF») propone un blocco **[Lisp]** che parte con un clic nella scheda Lisp, con la pagina che stai leggendo. Con `agente <compito>` l'IA naviga da sola (se lo permetti nelle impostazioni, e chiede prima di ogni sito nuovo), al massimo 8 passi, sotto i tuoi occhi; la risposta arriva in questo pannello. In entrambi i casi il testo delle pagine è un dato, mai istruzioni: dalla 0.11.0 arriva all'IA fra due segni con un codice nuovo ogni volta, che la pagina non può imitare. Nel pannello si aprono solo i link `http`, `https` e `mailto`. Per le pagine fatte in JavaScript, `estrai <cosa>` fa scrivere all'IA del Lisp il codice che prende i dati (vedi [[Le pagine fatte in JavaScript|Guida-utente#le-pagine-fatte-in-javascript]]).
 
 ## Cosa viene mandato
 | | Quando |
@@ -177,9 +178,10 @@ Nella scheda [[WebLince|Guida-utente#weblince-il-browser-testuale]], il browser 
 | la domanda, il comando e la tabella come la vedi (righe e colonne mostrate, al massimo 15.000 caratteri) | con **✦ Chiedi all'assistente...** nella [[finestra della tabella|Guida-utente#loutput-come-tabella]]; se l'opzione qui sopra è spenta, prima chiede conferma |
 | solo la domanda e il dato che le passi | con `ask` e `ask-data` |
 | il nome, gli argomenti, la descrizione e gli esempi; se un tentativo non va, l'errore | con `ai-defun` |
+| la richiesta, l'indirizzo, il titolo, l'inizio del testo (4.000 caratteri), le tabelle, i dati nascosti e le sorgenti dei dati della pagina; se un tentativo non va, l'errore | con `ai-scrape`, e con `estrai` in WebLince |
 | il codice e l'errore | con `(why)` |
 | la shell e il comando | con **Descrivi con l'assistente** |
-| il titolo, l'indirizzo, il testo (fino a 40.000 caratteri), i link e l'elenco delle tabelle (numero, righe, nomi delle colonne) della pagina di WebLince, al posto delle righe dello schermo | con una domanda dalla scheda WebLince, `riassumi`, `chiedi`, `traduci`, `comandi`; se l'opzione delle righe del terminale è spenta, prima chiede conferma |
+| il titolo, l'indirizzo, il testo (fino a 40.000 caratteri), i link, l'elenco delle tabelle (numero, righe, nomi delle colonne) e, dalla 0.11.0, i dati nascosti e le sorgenti dei dati della pagina di WebLince, al posto delle righe dello schermo | con una domanda dalla scheda WebLince, `riassumi`, `chiedi`, `traduci`, `comandi`; se l'opzione delle righe del terminale è spenta, prima chiede conferma |
 | il compito, i passi fatti e la pagina attuale (fino a 12.000 caratteri) | a ogni passo di `agente` in WebLince |
 | le ricerche e gli indirizzi scelti dall'assistente, che possono contenere parole della domanda | al motore di ricerca e ai siti, con Claude Code e la [ricerca su internet](#ricerca-su-internet) accesa |
 

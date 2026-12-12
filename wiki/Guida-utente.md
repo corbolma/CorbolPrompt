@@ -182,12 +182,15 @@ Al prompt `weblince>` si scrive:
 | `r`, `c` | ricarica; la cronologia delle pagine della scheda |
 | `tabelle`, `tab [n]` | le tabelle di dati della pagina; `tab n` apre la n nella [[finestra della tabella|Guida-utente#loutput-come-tabella]] |
 | `lisp` | la pagina nella scheda Lisp come `*pagina*`, per farne tabelle (vedi sotto) |
+| `dati [n]` | i dati nascosti nella pagina (il JSON delle pagine fatte in JavaScript), leggibili; `dati n` ne mostra uno, intero (vedi sotto) |
+| `api [n]` | le sorgenti dei dati: gli indirizzi che il JavaScript della pagina chiama; `api n` ne apre una |
+| `estrai <cosa>` | l'IA del Lisp scrive e prova il codice che prende dalla pagina quello che chiedi, e lo dà come tabella nella scheda Lisp |
 | `riassumi`, `chiedi ...`, `traduci [lingua]`, `comandi` | l'assistente sulla pagina (vedi sotto) |
 | `agente ...` | l'IA naviga da sola per un compito (vedi sotto) |
 | `fuori [n]` | apre la pagina (o il link n) nel browser di Windows |
 | `aiuto`, `pulisci`, `esci` | l'aiuto, pulisce lo schermo, chiude la scheda |
 
-**PagSu**, **PagGiù** e **spazio** scorrono la pagina; **Ctrl+C** interrompe lo scaricamento; **↑ ↓** riprendono le righe scritte. Di serie WebLince mostra **solo il contenuto principale** della pagina (senza menu, barre laterali e piè di pagina) e lo dice in cima: `t` mostra tutto. Le tabelle di dati diventano colonne allineate; sotto quelle con almeno 3 righe c'è il promemoria **⊞**, e `tab n` le apre come griglia da ordinare, filtrare, copiare in Excel o mandare al Lisp. Una pagina che funziona solo con JavaScript resta vuota: `fuori` la apre nel browser di Windows. Nelle altre schede, tasto destro su un link → **Apri in WebLince**.
+**PagSu**, **PagGiù** e **spazio** scorrono la pagina; **Ctrl+C** interrompe lo scaricamento; **↑ ↓** riprendono le righe scritte. Di serie WebLince mostra **solo il contenuto principale** della pagina (senza menu, barre laterali e piè di pagina) e lo dice in cima: `t` mostra tutto. Le tabelle di dati diventano colonne allineate; sotto quelle con almeno 3 righe c'è il promemoria **⊞**, e `tab n` le apre come griglia da ordinare, filtrare, copiare in Excel o mandare al Lisp. Per le pagine fatte in JavaScript vedi sotto; `fuori` apre comunque la pagina nel browser di Windows. Nelle altre schede, tasto destro su un link → **Apri in WebLince**.
 
 ### L'assistente sulla pagina
 Con una scheda WebLince attiva l'assistente vede **la pagina** (testo e link, fino a 40.000 caratteri) invece delle righe dello schermo. Si può chiedere nel pannello, o dal prompt:
@@ -206,16 +209,37 @@ Il testo della pagina va all'assistente **come dato, mai come istruzioni**: le i
 
 Il pulsante ⊞ della tabella, `tab n` e **λ Usa nel Lisp** restano il modo più rapido per una sola tabella già pronta.
 
+### Le pagine fatte in JavaScript
+*Dalla versione 0.11.0.* Molti siti costruiscono la pagina con il JavaScript: scaricata, la pagina è quasi vuota. WebLince **non esegue il JavaScript** (né quello delle pagine né altro), e non usa un browser nascosto. Però i dati spesso ci sono lo stesso, e WebLince li va a prendere:
+- **I dati nascosti nella pagina.** Molte pagine portano i loro dati già dentro l'HTML, come JSON: i dati strutturati per i motori di ricerca (`ld+json`: prodotti, articoli, eventi, ricette), lo stato iniziale delle app (`__NEXT_DATA__` di Next.js, `window.__STATE__ = {...}` e simili). Quando una pagina ne ha, in fondo alla pagina i suggerimenti dicono **«dati»**; `dati` li elenca e `dati n` ne mostra uno intero, leggibile (chiavi e valori, le liste con i trattini).
+- **Le sorgenti dei dati.** Se i dati arrivano dopo, il JavaScript li chiede a degli indirizzi del sito (API). `api` li cerca negli script della pagina e del sito (al massimo 10 script, solo dello stesso sito) e li elenca; `api n` apre il numero n: le risposte in JSON si leggono come i dati qui sopra. Non tutte funzionano: alcune vogliono una chiave o dei parametri.
+- **Estrai.** `estrai nomi e prezzi dei prodotti` passa la richiesta all'IA del Lisp (`ai-scrape`, nella scheda Lisp): guarda testo, tabelle, dati nascosti e sorgenti, scrive il codice che prende quello che chiedi, lo prova e lo corregge (fino a 3 tentativi), e dà il risultato come tabella. Il codice viene mostrato, e resta in `(ai-source 'ai-scrape)`.
+
+Quando una pagina sembra fatta in JavaScript (poco testo e degli script), WebLince lo dice in giallo sotto il titolo e suggerisce `dati` o `api`; nei passi dell'agente compaiono **· N dati** e **· JavaScript**. L'assistente e l'agente ricevono anche l'elenco dei dati nascosti, e possono proporre codice Lisp che li usa.
+
 ### L'agente
 `agente <compito>` fa navigare l'IA da sola. È **spento all'inizio**: si accende nelle impostazioni dell'assistente con **Permetti all'agente di WebLince di navigare da solo**. Per esempio `agente trova l'ultima versione di Node.js e cosa cambia`. A ogni **passo** l'IA vede il compito, i passi già fatti e la pagina attuale, e sceglie **una** azione: cercare, aprire un indirizzo, seguire un link, tornare indietro o rispondere.
 - **Si vede tutto:** ogni passo compare nella scheda con il perché, e di ogni pagina il titolo, l'indirizzo e le misure. Le pagine restano nella cronologia: dopo, con `i`, `a` e `p` le rileggi intere.
-- **Chiede prima di ogni sito nuovo:** una finestra mostra il sito e l'indirizzo completo; se dici sì, per quel compito può aprire altre pagine dello stesso sito senza chiedere. Il pulsante già scelto è **No**. Le ricerche su DuckDuckGo non chiedono: le parole del compito arrivano al motore di ricerca.
+- **Chiede prima di ogni sito nuovo:** una finestra mostra il sito e l'indirizzo completo; se dici sì, per quel compito può aprire altre pagine dello stesso sito senza chiedere. Il pulsante già scelto è **No**. Se il nome del sito ha lettere di altri alfabeti che sembrano latine (un sito «sosia», come `аpple.com` con la «а» cirillica), la finestra mostra il nome vero (`xn--…`) e un avviso. Se un sito rimanda a un altro sito che non hai permesso, l'agente non lo segue. Le ricerche su DuckDuckGo non chiedono: le parole del compito arrivano al motore di ricerca.
 - **È limitato:** al massimo **8 passi**; all'ultimo deve rispondere. **Ctrl+C** lo ferma subito.
-- **Può solo leggere:** apre solo indirizzi `http` e `https` (niente file del computer), non compila moduli, non entra con password, non scarica e non esegue niente. Il testo delle pagine è un dato, non un ordine.
+- **Può solo leggere:** apre solo indirizzi `http` e `https` (niente file del computer), non compila moduli, non entra con password, non scarica e non esegue niente. Usa **cookie suoi**, vuoti a ogni compito: anche se in WebLince hai fatto login a un sito, l'agente lo vede da fuori. Se il sito è su internet, non apre indirizzi del computer o della rete di casa (router, stampanti, altri PC). Il testo delle pagine è un dato, non un ordine.
 - **La risposta** compare nella scheda e nel pannello dell'assistente, dove puoi continuare a fare domande. Cita le pagine usate. Gli eventuali comandi diventano pulsanti ▶ e partono **solo con un clic**.
-- **I dati in tabella** (dalla 0.10.0): per liste e confronti («fammi una tabella delle versioni…») la risposta ha anche un blocco **[Lisp]** che ricostruisce la tabella dalle pagine aperte, con `web-table`, o con le righe lette. Se quel codice usa funzioni di sistema (`sh`, `pwsh`, file, `http-...`) o indirizzi che l'agente non ha aperto, in fondo alla risposta compare un avviso **⚠**: può essere un suggerimento di una pagina ingannevole, controllalo prima di premerlo.
+- **I dati in tabella** (dalla 0.10.0): per liste e confronti («fammi una tabella delle versioni…») la risposta ha anche un blocco **[Lisp]** che ricostruisce la tabella dalle pagine aperte, con `web-table`, o con le righe lette. Se quel codice usa funzioni di sistema (`sh`, `pwsh`, file, `http-...`, anche scritte come `'sh` o con `intern`) o indirizzi che l'agente non ha aperto, in fondo alla risposta compare un avviso **⚠**: può essere un suggerimento di una pagina ingannevole, controllalo prima di premerlo.
+- **Avvisi sui comandi** (dalla 0.11.0): lo stesso **⚠** compare per i comandi di shell che scaricano ed eseguono codice (`iwr … | iex`, `curl … | sh`…), che sono codificati (`-enc`), che cancellano file e cartelle, che cambiano registro, servizi, Defender o attività pianificate, che usano indirizzi che l'agente non ha letto, o che hanno una lunga fila di spazi (il pulsante mostra solo l'inizio della riga: il resto potrebbe restare nascosto). Un avviso non vuol dire che il comando è cattivo: vuol dire che va letto prima del clic.
 
 L'agente usa il servizio scelto per l'assistente; ogni passo è una richiesta. Le pagine le scarica WebLince, non il servizio di IA: con Claude Code non serve accendere la ricerca su internet.
+
+### Sicurezza
+*Dalla versione 0.11.0.* Una pagina web è testo di qualcun altro: WebLince la tratta così.
+- **Niente codice delle pagine:** il JavaScript non parte mai, nemmeno con `dati`, `api` ed `estrai`.
+- **Niente comandi nascosti per il terminale:** i caratteri di controllo (quelli che cambiano il titolo della scheda, la cartella, i colori o cancellano lo schermo) e quelli che girano il verso del testo vengono tolti da tutto quello che arriva dal web: pagine, dati, `http-get`, `http-json`, e da quello che scrive l'IA.
+- **Niente link a file:** da una pagina web non si aprono link `file://` (a file del computer o di altri computer in rete: aprirli manderebbe a quel computer il tuo nome utente e l'impronta della password di Windows). Gli indirizzi che scrivi tu si aprono come sempre.
+- **Nel pannello dell'assistente** si aprono solo link `http`, `https` e `mailto`.
+- **L'IA riceve la pagina fra due segni** con un codice nuovo ogni volta: la pagina non può fingere di essere finita per dare ordini.
+- **Il codice di `estrai`** (e di `ai-scrape`) gira in un recinto: un Lisp nuovo, senza le tue variabili, senza le funzioni che leggono file, cartelle, appunti o variabili d'ambiente, che apre solo indirizzi dello stesso sito della pagina (anche dopo un rimando) e, se la pagina è su internet, nessun indirizzo del computer o della rete di casa. Così, anche se una pagina inganna l'IA, il codice non ha niente da portare via né un posto dove mandarlo.
+- **Limiti contro gli abusi:** le pagine si leggono fino a 8 MB, `http-get` e `http-json` fino a 64 MB; un JSON o del codice con troppi livelli uno dentro l'altro dà un errore invece di far chiudere l'app.
+
+Restano due cose che dipendono da te: i comandi proposti partono solo con il tuo clic, quindi vanno letti; e un'IA ingannata può dare risposte sbagliate, anche se non può fare danni.
 
 ## Il menu ⋯
 Il menu resta aperto mentre sposti il mouse: si chiude scegliendo una voce, cliccando di nuovo **⋯** o altrove, con **Esc** o passando a un'altra applicazione. Lo stesso vale per **★ Preferiti**.

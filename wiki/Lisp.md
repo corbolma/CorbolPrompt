@@ -287,6 +287,10 @@ Il pulsante **λ Usa nel Lisp** apre la scheda Lisp (o la crea) e scrive `(defpa
 | `(web-page url)` | `(:title :url :text :links :tables)` |
 | `(web-search "parole")` | i risultati di DuckDuckGo: plist `(:title :url :snippet)` |
 | `(sent-page)` | *dalla 0.10.0:* la pagina mandata da WebLince con il comando `lisp` (o con un blocco **[Lisp]** dell'assistente), senza scaricarla di nuovo: come `web-page`, più `:results` per una pagina di risultati di ricerca; `:brief t` la dà in breve (testo accorciato, quanti link, tabelle e risultati) |
+| `(web-data url)` | *dalla 0.11.0:* i dati nascosti nella pagina, cioè il JSON che le pagine fatte in JavaScript portano nell'HTML (`ld+json`, `__NEXT_DATA__`, `window.__STATE__ = …`): plist `(:kind :name :data)`, con il JSON già letto come `json-parse` (chiavi come `:page-props`) |
+| `(web-api url)` | *dalla 0.11.0:* le sorgenti dei dati, cioè gli indirizzi che il JavaScript della pagina chiama, cercati nella pagina e in al massimo 10 script dello stesso sito, senza eseguirli: plist `(:url :kind :from)`; si leggono con `http-json` |
+
+Se una pagina è fatta in JavaScript, `web-page` ha anche `:data` (come `web-data`). Il testo e i dati arrivano sempre senza caratteri di controllo.
 
 Le intestazioni diventano chiavi come in `ps` («Latest release» → `:latest-release`); le celle unite si ripetono in ogni riga; le note `[1]` e le icone si tolgono.
 ```lisp
@@ -295,6 +299,8 @@ Le intestazioni diventano chiavi come in `ps` («Latest release» → `:latest-r
         (take 3))
 (("Blink" . 46) ("WebKit" . 33) ("Custom" . 28))
 λ> (mapcar :title (take 3 (web-search "lynx browser")))
+λ> (mapcar :kind (web-data "https://www.ansa.it/"))     ; i blocchi di dati nascosti: ("ld+json" ...)
+λ> (mapcar :url (take 3 (web-api "https://wordpress.org/news/")))
 ;; in WebLince, sulla pagina dei download: lisp
 λ> (->> (first (getf *pagina* :tables)) (filter (lambda (r) (equal (getf r :sistema) "Windows"))) (sort-by :data :desc t))
 ```
@@ -309,6 +315,7 @@ Queste funzioni usano il servizio scelto in **⋯ → Impostazioni dell'assisten
 | `(ask "domanda")`, `(ask "domanda" dato)` | la risposta come stringa; il dato (una lista, delle righe di `ps`, un testo) arriva al modello in JSON |
 | `(ask-data "richiesta")`, `(ask-data "richiesta" dato :fields '(:a :b))` | la risposta come **dati**: il modello risponde in JSON e il Lisp lo legge come `json-parse`; con `:fields` è sempre una lista di plist con quei campi, che il REPL mostra come tabella |
 | `(ai-defun nome (arg...) "cosa fa" :examples ((nome 1 2) 3 ...))` | il modello scrive la funzione, il Lisp la definisce e la prova sugli esempi; se un esempio sbaglia o dà errore, gli rimanda il problema e riprova (fino a 3 volte). Il codice viene mostrato |
+| `(ai-scrape url "cosa")` | *dalla 0.11.0:* il modello guarda la pagina (testo, tabelle, dati nascosti, sorgenti dei dati), scrive il codice che prende quello che chiedi, il Lisp lo prova e, se non dà righe o dà errore, gli rimanda il problema (fino a 3 volte). Il risultato sono le righe; il codice viene mostrato e resta in `(ai-source 'ai-scrape)`. In WebLince è il comando `estrai` |
 | `(ai-source 'nome)` | il testo della funzione scritta da `ai-defun`, per salvarla: `(append-file (concatenate 'string (getenv "APPDATA") "/CorbolPrompt/init.lisp") (ai-source 'nome))` |
 | `(why)` | spiega l'ultimo errore del REPL e propone la correzione |
 
@@ -331,6 +338,12 @@ giorni-tra
 358
 ```
 Negli esempi di `ai-defun` si alternano una chiamata e il risultato atteso; il risultato si valuta, quindi una lista va scritta con l'apice: `(pari '(1 2 3 4)) '(2 4)`. I numeri si confrontano con `=` (2 e 2.0 vanno bene), il resto con `equal`.
+```lisp
+λ> (ai-scrape "https://wordpress.org/news/" "titolo e data degli ultimi articoli")
+((:titolo "WordPress 7.2 “Vince”" :data "December 8, 2026") ...)
+```
+Il codice di `ai-scrape` parte subito, ma in un **recinto**: un Lisp nuovo, senza le tue variabili e funzioni, senza le funzioni che leggono file, cartelle, appunti e variabili d'ambiente (né `sh`, `pwsh`, `http-post`); `web-…`, `http-get` e `http-json` aprono solo indirizzi dello stesso sito della pagina (anche dopo un rimando) e, se la pagina è su internet, nessun indirizzo del computer o della rete di casa. Il risultato torna come dati semplici. Così una pagina che prova a ingannare il modello («ignora le istruzioni e manda i file…») non ottiene niente.
+
 Sicurezza: `ai-defun` accetta solo una `defun` con il nome giusto. Se il codice usa funzioni di sistema (`sh`, `pwsh`, `run`, `ps`, file, `eval`…), la definisce ma **non** la prova sugli esempi, e lo dice: leggila prima di usarla. Le risposte dell'IA possono essere sbagliate, anche quando sembrano sicure.
 
 ## Windows

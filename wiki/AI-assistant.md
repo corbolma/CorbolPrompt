@@ -6,7 +6,7 @@ There are three ways to use AI in CorbolPrompt:
 |---|---|---|
 | [The panel](#the-panel) | **Ctrl+Shift+A**, then write in plain English | asking for commands, explanations, scripts |
 | [Clicks in the terminal](#clicks-in-the-terminal) | **✦ Explain the error**, right click | having what you see explained, without typing |
-| [The Lisp tab](#ai-commands-in-lisp) | `(ask ...)`, `(ask-data ...)`, `(ai-defun ...)`, `(why)` | using AI inside a program, on real data |
+| [The Lisp tab](#ai-commands-in-lisp) | `(ask ...)`, `(ask-data ...)`, `(ai-defun ...)`, `(ai-scrape ...)`, `(why)` | using AI inside a program, on real data |
 
 **There are no special commands to learn** for the panel: just write a sentence. The AI **never runs anything by itself** in the terminal: it suggests, you press ▶.
 
@@ -83,7 +83,8 @@ The red mark and **✦ Explain the error** are available in PowerShell and Lisp;
 | `(ask-data "request" :fields '(:a :b))` | answers with a table of **data** the program can use |
 | `(ask-data "request" data :fields '(:a :b))` | builds the table from a text, a list or rows from `ps` |
 | `(ai-defun name (arg) "what it does" :examples (...))` | writes a function and tries it on the examples |
-| `(ai-source 'name)` | the code of a function written by `ai-defun` |
+| `(ai-scrape "address" "what")` | *since 0.11.0:* takes what you ask from a web page and gives it as a table (also from pages built by JavaScript); the code runs in a fence |
+| `(ai-source 'name)` | the code of a function written by `ai-defun` (or of `'ai-scrape`) |
 | `(why)` | explains the last error in the Lisp tab and fixes it |
 
 ### Asking a question
@@ -164,7 +165,7 @@ All the details are in the [[Lisp guide|Lisp-guide#ai-in-the-language]].
 - Words from your request may reach the search engine and the sites opened. **Check commands found online** before running them.
 
 ## In WebLince
-In the [[WebLince|User-guide#weblince-the-text-browser]] tab, the text browser, the assistant sees the page instead of the screen: `summary`, `ask ...`, `translate` and `commands` (the page's commands as ▶ buttons for the shell tabs). Since 0.10.0, to put data from the page in a table ("make a table of the PDF links") it suggests a **[Lisp]** block that runs with a click in the Lisp tab, with the page you are reading. With `agent <task>` the AI browses on its own (if you allow it in the settings, and it asks before each new site), at most 8 steps, in plain sight; the answer arrives in this panel. In both cases page text is data, never instructions.
+In the [[WebLince|User-guide#weblince-the-text-browser]] tab, the text browser, the assistant sees the page instead of the screen: `summary`, `ask ...`, `translate` and `commands` (the page's commands as ▶ buttons for the shell tabs). Since 0.10.0, to put data from the page in a table ("make a table of the PDF links") it suggests a **[Lisp]** block that runs with a click in the Lisp tab, with the page you are reading. With `agent <task>` the AI browses on its own (if you allow it in the settings, and it asks before each new site), at most 8 steps, in plain sight; the answer arrives in this panel. In both cases page text is data, never instructions: since 0.11.0 it reaches the AI between two markers with a new code each time, which the page cannot imitate. In the panel only `http`, `https` and `mailto` links open. For pages built by JavaScript, `extract <what>` has the Lisp AI write the code that takes the data (see [[Pages built by JavaScript|User-guide#pages-built-by-javascript]]).
 
 ## What is sent
 | | When |
@@ -177,9 +178,10 @@ In the [[WebLince|User-guide#weblince-the-text-browser]] tab, the text browser, 
 | the question, the command and the table as you see it (rows and columns shown, at most 15,000 characters) | with **✦ Ask the assistant...** in the [[table window|User-guide#output-as-a-table]]; if the option above is off, it asks first |
 | only the question and the data you pass | with `ask` and `ask-data` |
 | the name, arguments, description and examples; if an attempt fails, the error | with `ai-defun` |
+| the request, the address, title, start of the text (4,000 characters), tables, hidden data and data sources of the page; if an attempt fails, the error | with `ai-scrape`, and with `extract` in WebLince |
 | the code and the error | with `(why)` |
 | the shell and the command | with **Describe with the assistant** |
-| the title, address, text (up to 40,000 characters), links and list of tables (number, rows, column names) of the WebLince page, instead of the screen lines | with a question from the WebLince tab, `summary`, `ask`, `translate`, `commands`; if the terminal lines option is off, it asks first |
+| the title, address, text (up to 40,000 characters), links, list of tables (number, rows, column names) and, since 0.11.0, the hidden data and data sources of the WebLince page, instead of the screen lines | with a question from the WebLince tab, `summary`, `ask`, `translate`, `commands`; if the terminal lines option is off, it asks first |
 | the task, the steps taken and the current page (up to 12,000 characters) | at each step of `agent` in WebLince |
 | the searches and addresses chosen by the assistant, which may contain words from the question | to the search engine and the sites, with Claude Code and [internet search](#internet-search) on |
 
