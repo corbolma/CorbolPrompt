@@ -14,6 +14,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using Corbol;
 
 namespace CorbolPrompt
 {
@@ -22,7 +23,7 @@ namespace CorbolPrompt
         public const int AgentSteps = 8;
 
         // Il servizio di IA per l'agente; null = quello delle impostazioni dell'assistente (i test ne mettono uno finto)
-        public Func<IAiProvider> AgentProvider;
+        public Func<IAiEngine> AgentProvider;
         // Dall'app: la risposta finale nel riquadro dell'assistente, con i comandi da eseguire con un clic (compito, risposta)
         public Action<string, string> AgentDoneHook;
         // L'agente può partire? null = l'impostazione dell'assistente (i test la mettono a mano)
@@ -76,20 +77,20 @@ RULES
                          "The agent is off. To let it browse on its own, turn it on in the assistant settings: “Allow the WebLince agent to browse on its own”."));
                 return 1;
             }
-            IAiProvider provider;
+            IAiEngine provider;
             string missing = null;
             if (AgentProvider != null) provider = AgentProvider();
             else
             {
                 provider = AiSettings.Create(out missing);
                 // l'agente naviga con Lince, non con gli strumenti web di Claude Code
-                var cc = provider as ClaudeCodeProvider;
+                var cc = provider == null ? null : AiCore.Unwrap(provider) as ClaudeCodeEngine;
                 if (cc != null) cc.Web = false;
             }
             if (provider == null) { Fail(missing ?? L.T("Nessun assistente configurato.", "No assistant configured.")); return 1; }
 
             Emit("\x1b[1;35m◆ " + L.T("Agente", "Agent") + "\x1b[0m  " + task + "\n\x1b[90m  " +
-                 L.F("al massimo {0} passi · Ctrl+C lo ferma · {1}", "at most {0} steps · Ctrl+C stops it · {1}", AgentSteps, ClaudeCodeProvider.DisplayNameOf(provider)) + "\x1b[0m\n");
+                 L.F("al massimo {0} passi · Ctrl+C lo ferma · {1}", "at most {0} steps · Ctrl+C stops it · {1}", AgentSteps, AiCore.DisplayName(provider)) + "\x1b[0m\n");
             var steps = new List<string>();
             agentCancel = new CancellationTokenSource();
             agentSites = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { SearchSite };
@@ -105,7 +106,7 @@ RULES
                     req.Messages.Add(new AiMessage("user", StepMessage(task, step, steps)));
                     Emit("\x1b[90m  … " + L.F("passo {0}/{1}: l'IA decide", "step {0}/{1}: the AI decides", step, AgentSteps) + "\x1b[0m");
                     AiResult res;
-                    try { res = provider.Run(req, agentCancel.Token); }
+                    try { res = provider.Run(req, null, agentCancel.Token); }
                     catch (Exception ex) { res = new AiResult { Error = ex.Message }; }
                     Emit("\r\x1b[2K");
                     if (res.Cancelled || cancel) return AgentStopped();

@@ -15,6 +15,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
+using Corbol;
 
 namespace CorbolPrompt
 {
@@ -43,6 +44,7 @@ namespace CorbolPrompt
             string reopen = ri >= 0 && ri + 1 < args.Length && File.Exists(args[ri + 1]) ? args[ri + 1] : null;
             if (reopen != null) dir = null;
             Corbol.Link.Start("CorbolPrompt", L.T);   // comandi dalle altre app Corbol (CorbolLink.cs): MainForm.StartLink
+            Corbol.AiCore.Version = AppVersion.Text;   // motore comune dell'IA (CorbolAi.cs)
             Application.Run(new MainForm(dir, reopen));
         }
     }
@@ -2705,8 +2707,8 @@ namespace CorbolPrompt
             t.AiCancel = new CancellationTokenSource();
             t.AiStart = DateTime.Now;
             var token = t.AiCancel.Token;
-            string who = ClaudeCodeProvider.DisplayNameOf(provider);
-            var cc = provider as ClaudeCodeProvider;
+            string who = AiCore.DisplayName(provider);
+            var cc = AiCore.Unwrap(provider) as ClaudeCodeEngine;
             if (cc != null && cc.Web)
                 cc.ToolUse = use =>
                 {
@@ -2720,7 +2722,7 @@ namespace CorbolPrompt
             ThreadPool.QueueUserWorkItem(delegate
             {
                 AiResult res;
-                try { res = provider.Run(req, token); }
+                try { res = provider.Run(req, null, token); }
                 catch (Exception ex) { res = new AiResult { Error = ex.Message }; }
                 try { BeginInvoke((Action)(() => OnAnswer(t, text, res))); } catch { }
             });
@@ -2766,7 +2768,7 @@ namespace CorbolPrompt
             string missing;
             var p = AiSettings.Create(out missing);
             int secs = (int)(DateTime.Now - cur.AiStart).TotalSeconds;
-            lbBusy.Text = L.F("Sta scrivendo… {1} s · {0}", "Writing… {1} s · {0}", p != null ? ClaudeCodeProvider.DisplayNameOf(p) : "", secs);
+            lbBusy.Text = L.F("Sta scrivendo… {1} s · {0}", "Writing… {1} s · {0}", p != null ? AiCore.DisplayName(p) : "", secs);
             lbBusy.Height = S(22);
         }
     }

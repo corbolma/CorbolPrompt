@@ -7,6 +7,9 @@
 //   (why)                                    spiega l'ultimo errore del REPL
 //   (ai-scrape url "cosa")                   il modello scrive il codice che legge i dati della pagina (anche fatta
 //        in JavaScript: dati nascosti, sorgenti dei dati), il Lisp lo prova e riprova con l'errore; solo lettura
+//   (ai-anon "testo")                        il testo come partirebbe verso un servizio in rete (dati personali come segnaposti)
+//   (corbol-apps)                            le app Corbol: nome, a cosa servono, installate, aperte, comandi
+//   (corbol :ip :scan)                       un comando a un'altra app Corbol (CorbolLink): testo, o righe (plist) se è una tabella
 // Compatibile con il compilatore csc di .NET Framework 4.x (C# 5).
 using System;
 using System.Collections.Generic;
@@ -14,6 +17,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using Corbol;
 
 namespace CorbolPrompt
 {
@@ -21,6 +25,8 @@ namespace CorbolPrompt
     {
         // Per i test: un modello finto che riceve la richiesta e restituisce il testo della risposta
         public Func<AiRequest, string> AiHook;
+        // Per i test: al posto di CorbolLink (app, comando, argomenti → risposta)
+        public Func<string, string, List<string>, string> LinkHook;
 
         // L'ultimo errore del REPL, per (why)
         public string LastErrorSource, LastError;
@@ -32,7 +38,7 @@ namespace CorbolPrompt
         {
             "sh", "pwsh", "run", "run-lines", "ps", "cd", "delete-file", "write-file", "append-file", "with-open-file", "open",
             "mkdir", "setenv", "load", "eval", "exit", "quit", "intern", "read-from-string", "symbol-function", "fdefinition",
-            "ask", "ask-data", "ai-defun", "ai-scrape", "why",
+            "ask", "ask-data", "ai-defun", "ai-scrape", "why", "ai-anon", "corbol", "corbol-apps",
             "clipboard", "set-clipboard", "notify", "http-get", "http-post", "http-json", "watch", "watch-fn",
             "choose-file", "choose-folder", "out", "sent-table", "sent-page", "web-text", "web-links", "web-tables", "web-table", "web-page", "web-data", "web-api", "web-search"
         };
@@ -54,6 +60,25 @@ namespace CorbolPrompt
 
         void AiBuiltins()
         {
+            // ---- le altre app Corbol (CorbolLink.cs) ----
+            Def("corbol-apps", 0, 0, a => ToList(Link.Apps.Select(app => (object)ToList(new List<object>
+            {
+                Intern(":name"), app.Name, Intern(":about"), L.Code == "it" ? app.It : app.En,
+                Intern(":installed"), Link.FindExe(app.Name) != null ? (object)true : null,
+                Intern(":running"), Link.IsRunning(app.Name) ? (object)true : null,
+                Intern(":verbs"), app.Verbs
+            }, null)).ToList(), null));
+            // (corbol :ip :scan) o (corbol "CorbolPad" "text" "titolo" "testo"): l'app si apre se serve
+            Def("corbol", 2, -1, a =>
+            {
+                string app = CorbolApp(Str(a[0])), verb = Str(a[1]);
+                var args = a.Skip(2).Select(x => x is string ? (string)x : Printer.Print(x, false)).ToList();
+                string res = CallApp(app, verb, args);
+                return CorbolResult(res);
+            });
+            // (ai-anon "testo"): come partirebbe verso un servizio in rete, con i segnaposti (niente se l'anonimizzazione è spenta)
+            Def("ai-anon", 1, 1, a => AiSettings.Anon.Apply(Str(a[0])));
+
             Def("ask", 1, -1, a =>
             {
                 var req = new AiRequest { System = "You are called from a CorbolPrompt Lisp program running on Windows; the answer goes back to the program as a string. Answer briefly, in plain text without markdown, in the language of the question." };
@@ -393,6 +418,44 @@ namespace CorbolPrompt
             return s != null ? new[] { s } : Enumerable.Empty<Sym>();
         }
 
+        // ---------- le altre app Corbol ----------
+
+        // :ip, "ip", "CorbolIp" → "CorbolIp"
+        static string CorbolApp(string name)
+        {
+            string n = name.Trim();
+            var app = Link.Apps.FirstOrDefault(x => string.Equals(x.Name, n, StringComparison.OrdinalIgnoreCase)
+                                                 || string.Equals(x.Name, "Corbol" + n, StringComparison.OrdinalIgnoreCase));
+            if (app == null)
+                throw new LispError(L.F("app Corbol sconosciuta: {0} (vedi (corbol-apps))", "unknown Corbol app: {0} (see (corbol-apps))", name));
+            return app.Name;
+        }
+
+        // Il comando gira su un altro thread: Ctrl+C lo lascia perdere (l'altra app finisce da sola)
+        string CallApp(string app, string verb, List<string> args)
+        {
+            if (LinkHook != null) return LinkHook(app, verb, args);
+            string res = null;
+            Exception err = null;
+            var th = new Thread(() => { try { res = Link.Call(app, verb, args, 120000); } catch (Exception e) { err = e; } }) { IsBackground = true };
+            th.Start();
+            while (!th.Join(100))
+                if (Interrupt) throw new LispInterrupted();
+            if (err != null) throw new LispError(app + ": " + err.Message);
+            return res ?? "";
+        }
+
+        // Una tabella (TSV o CSV con intestazione, almeno due righe) diventa una lista di plist; il resto resta testo
+        object CorbolResult(string res)
+        {
+            var lines = res.Replace("\r", "").Split('\n').Where(l => l.Trim().Length > 0).ToList();
+            if (lines.Count >= 2 && lines[0].Contains('\t') && lines.Take(Math.Min(lines.Count, 6)).All(l => l.Split('\t').Length == lines[0].Split('\t').Length))
+            {
+                try { return TableToLisp(TableParse.Parse(res)); } catch { }
+            }
+            return res.TrimEnd('\r', '\n');
+        }
+
         // ---------- chiamata al modello ----------
 
         string AiText(AiRequest req)
@@ -406,7 +469,7 @@ namespace CorbolPrompt
             AiResult res = null;
             var th = new Thread(() =>
             {
-                try { res = provider.Run(req, cts.Token); }
+                try { res = provider.Run(req, null, cts.Token); }
                 catch (Exception e) { res = new AiResult { Error = e.Message }; }
             }) { IsBackground = true };
             bool waiting = AtLineStart;

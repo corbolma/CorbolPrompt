@@ -7,6 +7,7 @@
 using System;
 using System.IO;
 using System.Text;
+using Corbol;
 
 namespace CorbolPrompt
 {
@@ -73,6 +74,7 @@ namespace CorbolPrompt
             PowerShellData();
             Tables();
             Ai();
+            CorbolApps();
             Windows();
             GuideExamples();
             Hints();
@@ -540,6 +542,36 @@ namespace CorbolPrompt
 
         static void Model(params string[] r) { replies.Clear(); requests.Clear(); foreach (var x in r) replies.Enqueue(x); }
         static string LastUser() { var m = requests[requests.Count - 1].Messages; return m[m.Count - 1].Text; }
+
+        // Le altre app Corbol (CorbolLink al posto del quale c'è LinkHook) e (ai-anon)
+        static void CorbolApps()
+        {
+            Section("app Corbol");
+            string called = null;
+            it.LinkHook = (app, verb, args) =>
+            {
+                called = app + " " + verb + (args.Count > 0 ? " " + string.Join("|", args) : "");
+                if (verb == "scan") return "ip\tname\treply_ms\n192.168.1.1\trouter\t2\n192.168.1.20\tnas\t5\n";
+                return "stato: ok\n";
+            };
+            Check("(corbol :ip :scan)", "((:ip \"192.168.1.1\" :name \"router\" :reply-ms 2) (:ip \"192.168.1.20\" :name \"nas\" :reply-ms 5))");
+            CheckValue("corbol: app e comando", called, "CorbolIp scan");
+            Check("(corbol \"CorbolSys\" \"status\")", "\"stato: ok\"");
+            Check("(corbol :pad :text \"Titolo\" 42)", "\"stato: ok\"");
+            CheckValue("corbol: argomenti come testo", called, "CorbolPad text Titolo|42");
+            Check("(corbol :boh :x)", "ERRORE: unknown Corbol app: boh (see (corbol-apps))");
+            Check("(length (corbol-apps))", Corbol.Link.Apps.Length.ToString());
+            Check("(getf (find \"CorbolIp\" (corbol-apps) :key (lambda (a) (getf a :name)) :test #'equal) :name)", "\"CorbolIp\"");
+            // ai-anon: con le impostazioni comuni in una cartella temporanea (livello standard)
+            string dir = Path.Combine(Path.GetTempPath(), "corbol-lisp-anon-" + Guid.NewGuid().ToString("N"));
+            AiStore.FilePath = Path.Combine(dir, "ai.txt");
+            try
+            {
+                Check("(ai-anon \"scrivi a mario@acme.it, IBAN IT60X0542811101000000123456\")", "\"scrivi a [EMAIL_1], IBAN [IBAN_1]\"");
+                Check("(ai-anon \"niente di privato\")", "\"niente di privato\"");
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+        }
 
         static void Ai()
         {

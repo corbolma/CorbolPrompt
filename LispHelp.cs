@@ -68,6 +68,9 @@ ask-data request &optional data &key fields
 ai-source name
 ai-scrape url what
 why
+ai-anon text
+corbol app verb &rest args
+corbol-apps
 json-parse text
 json-encode data &key pretty
 read-json file

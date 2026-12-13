@@ -10,6 +10,7 @@ using System.Linq;
 using System.Text;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
+using Corbol;
 
 namespace CorbolPrompt
 {
@@ -264,7 +265,7 @@ namespace CorbolPrompt
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
             {
                 AiResult res;
-                try { res = provider.Run(req, token); }
+                try { res = provider.Run(req, null, token); }
                 catch (Exception ex) { res = new AiResult { Error = ex.Message }; }
                 try
                 {

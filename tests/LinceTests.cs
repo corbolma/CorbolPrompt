@@ -8,6 +8,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using Corbol;
 
 namespace CorbolPrompt
 {
@@ -197,13 +198,16 @@ namespace CorbolPrompt
         }
 
         // Un servizio di IA finto: risponde con le risposte date, una per chiamata, e tiene le richieste
-        class FakeAi : IAiProvider
+        class FakeAi : IAiEngine
         {
             public readonly List<string> Replies = new List<string>();
             public readonly List<string> Seen = new List<string>();
             public bool Block;   // aspetta finché non viene interrotto (per Ctrl+C)
             public string Name { get { return "finto"; } }
-            public AiResult Run(AiRequest req, CancellationToken cancel)
+            public bool SendsTextOutside { get { return false; } }
+            public AiCaps Caps { get { return AiCaps.None; } }
+            public float[][] Embed(string[] texts, CancellationToken cancel) { return null; }
+            public AiResult Run(AiRequest req, Action<string> onText, CancellationToken cancel)
             {
                 Seen.Add(req.Messages[req.Messages.Count - 1].Text);
                 if (Block) { cancel.WaitHandle.WaitOne(10000); return new AiResult { Cancelled = true }; }
