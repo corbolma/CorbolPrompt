@@ -71,6 +71,9 @@ why
 ai-anon text
 corbol app verb &rest args
 corbol-apps
+deftool name (params) description &rest options-and-body
+tools
+agent goal &key tools steps
 json-parse text
 json-encode data &key pretty
 read-json file

@@ -5,7 +5,10 @@
 // Per aggiungere un controllo: Check("(espressione)", "risultato atteso");
 // Un risultato atteso che comincia con "ERRORE: " vuol dire che ci si aspetta quell'errore.
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Threading;
 using System.Text;
 using Corbol;
 
@@ -75,6 +78,7 @@ namespace CorbolPrompt
             Tables();
             Ai();
             CorbolApps();
+            AgentTests();
             Windows();
             GuideExamples();
             Hints();
@@ -571,6 +575,122 @@ namespace CorbolPrompt
                 Check("(ai-anon \"niente di privato\")", "\"niente di privato\"");
             }
             finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+
+        // Un modello finto per (agent ...): chiama gli strumenti in modo nativo, poi risponde con i risultati
+        sealed class LispScriptEngine : IAiEngine
+        {
+            public bool Outside = true;
+            public List<Tuple<string, Dictionary<string, object>>> Calls = new List<Tuple<string, Dictionary<string, object>>>();
+            public List<string> Results = new List<string>();
+            public AiRequest Seen;
+            public string Name { get { return "Finto"; } }
+            public bool SendsTextOutside { get { return Outside; } }
+            public AiCaps Caps { get { return AiCaps.Tools; } }
+            public float[][] Embed(string[] texts, CancellationToken cancel) { return null; }
+            public AiResult Run(AiRequest req, Action<string> onText, CancellationToken cancel)
+            {
+                Seen = req;
+                Results.Clear();
+                foreach (var c in Calls) Results.Add(req.RunTool(new AiToolCall { Id = "t", Name = c.Item1, Args = c.Item2, Json = AiJson.Json.Serialize(c.Item2) }));
+                return new AiResult { Text = " risposta: " + Results.Count + " \n" };
+            }
+        }
+
+        static Dictionary<string, object> JArgs(params object[] kv)
+        {
+            var d = new Dictionary<string, object>();
+            for (int i = 0; i + 1 < kv.Length; i += 2) d[(string)kv[i]] = kv[i + 1];
+            return d;
+        }
+
+        static void AgentTests()
+        {
+            Section("agente");
+            var eng = new LispScriptEngine();
+            var asked = new List<string>();
+            bool yes = true;
+            it.AgentEngineHook = () => eng;
+            it.ConfirmHook = q => { asked.Add(q); return yes; };
+            it.PrivateLocalHook = () => false;
+            it.AgentLogDir = Path.Combine(Path.GetTempPath(), "corbol-lisp-agent-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Check("(deftool somma ((a :number \"primo\") (b :number)) \"Somma due numeri.\" (+ a b))", "somma");
+                Check("(getf (find \"somma\" (tools) :key (lambda (x) (getf x :name)) :test #'equal) :level)", ":read");
+                Check("(> (length (tools)) 5)", "t");
+                Check("(getf (find \"read-file\" (tools) :key (lambda (x) (getf x :name)) :test #'equal) :private)", "t");
+                eng.Calls.Add(Tuple.Create("somma", JArgs("a", 2, "b", 3.5)));
+                Check("(agent \"quanto fa 2 + 3.5?\" :tools '(somma))", "\"risposta: 1\"");
+                CheckValue("agent: il risultato dello strumento come dato", eng.Results[0].Contains(">\n5.5\n</data"), true);
+                CheckValue("agent: solo gli strumenti scelti", eng.Seen.Tools.Count, 1);
+                CheckValue("agent: schema dei parametri", AiJson.Json.Serialize(eng.Seen.Tools[0].Schema),
+                    "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\",\"description\":\"primo\"},\"b\":{\"type\":\"number\"}},\"required\":[\"a\",\"b\"]}");
+                CheckValue("agent: l'obiettivo arriva al modello", eng.Seen.Messages.Last().Text, "quanto fa 2 + 3.5?");
+
+                // un risultato che è una lista: in JSON
+                Check("(deftool righe () \"Le righe.\" '((:a 1) (:a 2)))", "righe");
+                eng.Calls.Clear(); eng.Calls.Add(Tuple.Create("righe", JArgs()));
+                Check("(agent \"righe\" :tools '(righe))", "\"risposta: 1\"");
+                CheckValue("agent: lista come JSON", eng.Results[0].Contains("[{\"a\":1},{\"a\":2}]"), true);
+
+                // cambiare qualcosa: chiede, e se l'utente dice no non parte
+                Check("(defvar *cancellati* nil)", "*cancellati*");
+                Check("(deftool cancella ((file :string)) \"Cancella un file.\" :level :change (push file *cancellati*) \"ok\")", "cancella");
+                eng.Calls.Clear(); eng.Calls.Add(Tuple.Create("cancella", JArgs("file", "a.txt")));
+                yes = false; asked.Clear();
+                Check("(agent \"cancella a.txt\" :tools '(cancella))", "\"risposta: 1\"");
+                Check("*cancellati*", "nil");
+                CheckValue("agent: la domanda mostra gli argomenti", asked.Count == 1 && asked[0].Contains("a.txt"), true);
+                yes = true;
+                Check("(agent \"cancella a.txt\" :tools '(cancella))", "\"risposta: 1\"");
+                Check("*cancellati*", "(\"a.txt\")");
+
+                // strumenti pronti: file (con percorsi vietati), dati privati solo in locale
+                string dir = Path.Combine(Path.GetTempPath(), "corbol-agent-files-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(Path.Combine(dir, "nota.txt"), "Ciao dal file");
+                eng.Calls.Clear();
+                eng.Calls.Add(Tuple.Create("read-file", JArgs("path", Path.Combine(dir, "nota.txt"))));
+                eng.Calls.Add(Tuple.Create("list-files", JArgs("path", dir)));
+                eng.Calls.Add(Tuple.Create("read-file", JArgs("path", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh", "id_rsa"))));
+                asked.Clear();
+                Check("(agent \"leggi\" :tools '(read-file list-files))", "\"risposta: 3\"");
+                CheckValue("read-file: il testo", eng.Results[0].Contains("Ciao dal file") && eng.Results[0].Contains("source=\"file\""), true);
+                CheckValue("list-files: l'elenco", eng.Results[1].Contains("nota.txt\t13"), true);
+                CheckValue("read-file: chiavi vietate", eng.Results[2].Contains("access denied"), true);
+                CheckValue("dati privati in rete: una domanda per strumento", asked.Count, 2);
+                it.PrivateLocalHook = () => true;
+                eng.Calls.Clear(); eng.Calls.Add(Tuple.Create("read-file", JArgs("path", Path.Combine(dir, "nota.txt"))));
+                Check("(agent \"leggi\" :tools '(read-file))", "\"risposta: 1\"");
+                CheckValue("solo in locale: rifiutato con un servizio in rete", eng.Results[0].Contains("only with the local model"), true);
+                eng.Outside = false; asked.Clear();
+                Check("(agent \"leggi\" :tools '(read-file))", "\"risposta: 1\"");
+                CheckValue("modello locale: legge senza chiedere", eng.Results[0].Contains("Ciao dal file") && asked.Count == 0, true);
+                eng.Outside = true;
+                it.PrivateLocalHook = () => false;
+                try { Directory.Delete(dir, true); } catch { }
+
+                // CorbolIp con CorbolLink (finto)
+                it.LinkHook = (app, verb, args) => app + " " + verb;
+                eng.Calls.Clear(); eng.Calls.Add(Tuple.Create("ip-status", JArgs()));
+                Check("(agent \"rete\" :tools '(ip-status))", "\"risposta: 1\"");
+                CheckValue("ip-status", eng.Results[0].Contains("CorbolIp status") && eng.Results[0].Contains("trusted=\"no\""), true);
+
+                // errori
+                Check("(agent \"x\" :tools '(boh))", "ERRORE: agent: unknown tool: boh (see (tools))");
+                Check("(deftool \"x\" () \"d\" 1)", "ERRORE: deftool: the name must be a symbol");
+                Check("(deftool x ((a :data)) \"d\" 1)", "ERRORE: deftool: unknown type: data (string, number, integer, boolean, array, object)");
+                Check("(deftool x () \"d\" :level :forse 1)", "ERRORE: deftool: :level is :read, :change or :external");
+                Check("(deftool x () \"d\")", "ERRORE: deftool: the body is missing");
+                // registro
+                CheckValue("registro dell'agente scritto", Directory.GetFiles(it.AgentLogDir).Length, 1);
+            }
+            finally
+            {
+                it.AgentEngineHook = null; it.ConfirmHook = null; it.PrivateLocalHook = null;
+                try { Directory.Delete(it.AgentLogDir, true); } catch { }
+            }
         }
 
         static void Ai()

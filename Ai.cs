@@ -83,6 +83,8 @@ namespace CorbolPrompt
         // Dati personali verso i servizi in rete: "standard" (predefinito), "max" o "off"; parole riservate dell'utente
         public static string AnonLevel { get { return G("anon.level", Anonymizer.Standard); } set { S("anon.level", value); } }
         public static string AnonWords { get { return G("anon.words", ""); } set { S("anon.words", value); } }
+        // Dati privati (file, processi, dispositivi) agli strumenti dell'agente solo con il modello locale
+        public static bool PrivateLocal { get { return G("private.local", "0") == "1"; } set { S("private.local", value ? "1" : "0"); } }
 
         // Le ultime righe del terminale vanno all'assistente: così vede output ed errori
         public static bool SendScreen { get { return Settings.Get("ai.sendScreen", true); } set { Settings.Set("ai.sendScreen", value); } }
@@ -215,7 +217,7 @@ namespace CorbolPrompt
         readonly List<string> accountDirs = new List<string>();   // cartella di ogni voce di cCodeAccount ("" = predefinito)
         readonly Label lAccount = new Label { AutoSize = false, ForeColor = Color.DimGray };
         readonly TextBox tClaudeKey = new TextBox { UseSystemPasswordChar = true }, tUrl = new TextBox(), tKey = new TextBox { UseSystemPasswordChar = true }, tModel = new TextBox();
-        readonly CheckBox chImage = new CheckBox(), chWeb = new CheckBox(), chAgent = new CheckBox(), chShared = new CheckBox();
+        readonly CheckBox chImage = new CheckBox(), chWeb = new CheckBox(), chAgent = new CheckBox(), chShared = new CheckBox(), chPrivLocal = new CheckBox();
         // servizio compatibile OpenAI già pronto (Mistral, OpenAI...) e dati personali verso i servizi in rete
         readonly ComboBox cPreset = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
         readonly ComboBox cAnon = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
@@ -373,12 +375,22 @@ namespace CorbolPrompt
                            "With “agent <task>” the AI searches and opens pages on its own. The words of the task reach the search engine (DuckDuckGo); before opening each new site it asks you. Pages may hide instructions for the AI: commands still run only with your click."),
                 AutoSize = true, MaximumSize = new Size(420, 0), Location = new Point(38, y + 24), ForeColor = Color.DimGray, Font = Font
             };
-            int yRight = y + 24 + lAgent.GetPreferredSize(new Size(420, 0)).Height + 16;
-            foreach (var c in new Control[] { rLocal, lLocalNote, lLm, cLocalModel, chGpu, lLocal, btDownload, bar, lnkRemove, chImage, lImage, chAgent, lAgent })
+            y += 24 + lAgent.GetPreferredSize(new Size(420, 0)).Height + 10;
+            // strumenti dell'agente del Lisp, (agent ...): file, processi e dispositivi solo al modello locale
+            chPrivLocal.Text = L.T("File, programmi e dispositivi solo all'assistente locale", "Files, programs and devices only to the local assistant");
+            chPrivLocal.Location = new Point(20, y); chPrivLocal.AutoSize = true;
+            var lPrivLocal = new Label
+            {
+                Text = L.T("Per (agent ...) del Lisp. Se la togli, prima di mandare a un servizio in rete il contenuto di un file, l'elenco dei programmi o i dispositivi della rete ti chiede il permesso (i dati personali partono comunque come segnaposti).",
+                           "For the Lisp (agent ...). If you turn it off, before sending a file's content, the list of programs or the network devices to an online service it asks you (personal data still leave as placeholders)."),
+                AutoSize = true, MaximumSize = new Size(420, 0), Location = new Point(38, y + 24), ForeColor = Color.DimGray, Font = Font
+            };
+            int yRight = y + 24 + lPrivLocal.GetPreferredSize(new Size(420, 0)).Height + 16;
+            foreach (var c in new Control[] { rLocal, lLocalNote, lLm, cLocalModel, chGpu, lLocal, btDownload, bar, lnkRemove, chImage, lImage, chAgent, lAgent, chPrivLocal, lPrivLocal })
                 c.Left += col2;
             int yEnd = Math.Max(yLeft, yRight);
             var sep = new Label { Location = new Point(col2 - 6, yTop), Size = new Size(1, yEnd - yTop - 20), BackColor = Color.Gainsboro };
-            Controls.AddRange(new Control[] { chAgent, lAgent, sep });
+            Controls.AddRange(new Control[] { chAgent, lAgent, chPrivLocal, lPrivLocal, sep });
             ClientSize = new Size(ClientSize.Width, yEnd + 48);
             // impostazioni comuni a tutte le app Corbol (CorbolAi.cs, AiStore)
             chShared.Text = L.T("Stesse impostazioni in tutte le app Corbol", "Same settings in all Corbol apps");
@@ -427,6 +439,7 @@ namespace CorbolPrompt
             chWeb.Checked = AiSettings.ClaudeCodeWeb;
             cAnon.SelectedIndex = Math.Max(0, Array.IndexOf(AnonLevels, AiSettings.AnonLevel));
             tWords.Text = AiSettings.AnonWords.Replace("\n", "; ");
+            chPrivLocal.Checked = AiSettings.PrivateLocal;
         }
 
         // Spunta "Stesse impostazioni in tutte le app": se le altre app hanno già scelto un servizio si mostrano le
@@ -612,6 +625,7 @@ namespace CorbolPrompt
             var pr = AiPresets.ByUrl(tUrl.Text);
             AiSettings.OpenAiPreset = pr != null ? pr.Id : "";
             AiSettings.AnonLevel = AnonLevels[Math.Max(0, cAnon.SelectedIndex)];
+            AiSettings.PrivateLocal = chPrivLocal.Checked;
             AiSettings.AnonWords = string.Join(";", tWords.Text.Split(';').Select(w => w.Trim()).Where(w => w.Length > 0));
             AiSettings.SendScreen = chImage.Checked;
             AiSettings.ClaudeCodeWeb = chWeb.Checked;

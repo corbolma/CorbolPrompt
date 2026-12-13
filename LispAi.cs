@@ -10,6 +10,7 @@
 //   (ai-anon "testo")                        il testo come partirebbe verso un servizio in rete (dati personali come segnaposti)
 //   (corbol-apps)                            le app Corbol: nome, a cosa servono, installate, aperte, comandi
 //   (corbol :ip :scan)                       un comando a un'altra app Corbol (CorbolLink): testo, o righe (plist) se è una tabella
+//   (deftool ...), (tools), (agent "obiettivo")   l'agente con gli strumenti: vedi LispAgent.cs
 // Compatibile con il compilatore csc di .NET Framework 4.x (C# 5).
 using System;
 using System.Collections.Generic;
@@ -38,7 +39,7 @@ namespace CorbolPrompt
         {
             "sh", "pwsh", "run", "run-lines", "ps", "cd", "delete-file", "write-file", "append-file", "with-open-file", "open",
             "mkdir", "setenv", "load", "eval", "exit", "quit", "intern", "read-from-string", "symbol-function", "fdefinition",
-            "ask", "ask-data", "ai-defun", "ai-scrape", "why", "ai-anon", "corbol", "corbol-apps",
+            "ask", "ask-data", "ai-defun", "ai-scrape", "why", "ai-anon", "corbol", "corbol-apps", "agent", "deftool", "deftool-fn", "tools",
             "clipboard", "set-clipboard", "notify", "http-get", "http-post", "http-json", "watch", "watch-fn",
             "choose-file", "choose-folder", "out", "sent-table", "sent-page", "web-text", "web-links", "web-tables", "web-table", "web-page", "web-data", "web-api", "web-search"
         };
@@ -60,6 +61,8 @@ namespace CorbolPrompt
 
         void AiBuiltins()
         {
+            AgentBuiltins();
+
             // ---- le altre app Corbol (CorbolLink.cs) ----
             Def("corbol-apps", 0, 0, a => ToList(Link.Apps.Select(app => (object)ToList(new List<object>
             {

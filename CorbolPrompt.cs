@@ -956,6 +956,14 @@ namespace CorbolPrompt
             return r == DialogResult.Yes;
         }
 
+        bool ConfirmLispAgent(TermTab t, string text)
+        {
+            if (!Tabs.Contains(t)) return false;
+            bool warn = text.Contains("⚠");
+            return MessageBox.Show(this, text, L.T("Lisp · agente", "Lisp · agent"), MessageBoxButtons.YesNo,
+                                   warn ? MessageBoxIcon.Warning : MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+        }
+
         void ShowAgentAnswer(TermTab t, string task, string answer)
         {
             if (!Tabs.Contains(t)) return;
@@ -1191,6 +1199,8 @@ namespace CorbolPrompt
             {
                 // appunti e dialoghi del Lisp sul thread dell'interfaccia; (notify ...) come le notifiche di fine comando
                 lisp.Interp.UiInvoke = f => Invoke(new Func<object>(() => f(this)));
+                // le domande del guardiano dell'agente, (agent ...): dalla finestra dell'app, mai dal modello
+                lisp.Interp.ConfirmHook = text => { try { return (bool)Invoke(new Func<bool>(() => ConfirmLispAgent(tab, text))); } catch { return false; } };
                 lisp.Interp.NotifyHook = (title, text) => { try { BeginInvoke((Action)(() => ShowNotice(tab, title, text, false))); } catch { } };
                 // (out) legge gli output dei comandi delle altre schede; (sent-table) la tabella di «Usa nel Lisp»
                 lisp.Interp.OutHook = (n, name) => (string)Invoke(new Func<string>(() => CommandOutputFor(n, name)));
