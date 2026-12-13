@@ -28,7 +28,8 @@ Before doing anything the app shows what the assistant wants to do and asks **Go
 | App | Commands |
 |---|---|
 | CorbolPad | `open` files · `text` title, text: new tab with that text |
-| CorbolPrompt | `open` folder: new tab there · `paste` command, [folder]: command typed but not run |
+| CorbolPrompt | `open` folder: new tab there · `paste` command, [folder]: command typed but not run · *since 0.12.0* `agent` goal: `(agent "goal")` typed in the Lisp tab but not run · `docs` folder, question: the closest document passages, as a table |
+| CorbolFile | `open` folder or file · *since 0.12.0* `search` question, [folder]: the closest files by meaning, as a table (with search by meaning on) |
 | CorbolImg | `open` images or a folder · `convert` files or folders: converter |
 | CorbolSys | `status`: short PC status · `report`: full analysis (about 10 seconds) |
 | CorbolIp | `status`: network status (the same text as *Copy all*) · `scan`: devices on the local network, as a table (a few seconds; it does not scan in a domain or with the VPN) |
@@ -38,8 +39,9 @@ They all also answer `show` (brings the window to the front), `ping` (name and v
 
 ## Security
 - The link is a Windows *named pipe*, `CorbolLink.<App>.<user>.<session>`, open **only to your user** and closed to connections from the network.
-- No command deletes or changes files; `paste` does not run the command.
+- No command deletes or changes files; `paste` and `agent` run nothing: they only type.
+- From CorbolPrompt's Lisp: `(corbol :ip :scan)` sends a command, `(agent ...)` uses the apps as tools with the guard's confirmations (see [[Lisp guide|Lisp-guide#the-agent-and-documents]]).
 - The actions asked by the assistant start only after you confirm.
 
 ## For developers
-The code is in `CorbolLink.cs`, identical in all the apps. Request (UTF-8, one line per field, `\`, line feed and carriage return written as `\\`, `\n`, `\r`): `CORBOL/1`, the command, the number of arguments, one argument per line. Answer: `ok` or `err`, then the text.
+The code is in `CorbolLink.cs`, identical in all the apps: the original is in CorbolPrompt and `copy-shared.ps1` copies it to the others (with `CorbolAi.cs`, the shared AI engine). Request (UTF-8, one line per field, `\`, line feed and carriage return written as `\\`, `\n`, `\r`): `CORBOL/1`, the command, the number of arguments, one argument per line. Answer: `ok` or `err`, then the text.

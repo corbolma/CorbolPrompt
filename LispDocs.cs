@@ -188,6 +188,11 @@ namespace CorbolPrompt
                     return QuarantineRead(ArgStr(args, "question"), p.Url, "Title: " + p.Title + "\n\n" + p.PlainText);
                 },
                 new Dictionary<string, object> { { "url", P("string", "the full address, with https://") }, { "question", P("string", "the question") } });
+            AddBuiltin(new AiTool { Name = "file-search", Description = "Searches all the user's files by meaning with CorbolFile (its index of Desktop, Documents, Downloads...): " +
+                                    "returns path, score and a snippet of the best files. Use it to find which file or folder to read.",
+                                    Private = true, Untrusted = true, Origin = "CorbolFile" },
+                args => CallApp("CorbolFile", "search", new List<string> { ArgStr(args, "query") }),
+                new Dictionary<string, object> { { "query", P("string", "what the file is about, e.g. the boiler invoice") } });
         }
 
         string QuarantineRead(string question, string source, string content)

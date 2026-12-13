@@ -9,7 +9,8 @@ $langDir = Join-Path $root 'lang'
 
 $lit = '"(?:[^"\\]|\\.)*"'
 $arg = "$lit(?:\s*\+\s*$lit)*"
-$call = [regex]"(?:\bL\.[TF]\(|\bMi\(|\bToggle\(\s*\w+\s*,)\s*$arg\s*,\s*(?<en>$arg)"
+# also AiCore.T / AiCore.F and the short T(...) of the shared CorbolAi.cs (its texts are translated through Link.Tr → L.T)
+$call = [regex]"(?:\bL\.[TF]\(|\bAiCore\.[TF]\(|(?<![\w.])T\(|\bMi\(|\bToggle\(\s*\w+\s*,)\s*$arg\s*,\s*(?<en>$arg)"
 
 function Join-Literals([string]$s) {
     $parts = [regex]::Matches($s, '"((?:[^"\\]|\\.)*)"') | ForEach-Object { $_.Groups[1].Value }
@@ -18,7 +19,7 @@ function Join-Literals([string]$s) {
 }
 
 $keys = New-Object System.Collections.Generic.List[string]
-foreach ($f in 'CorbolPrompt.cs', 'Tabs.cs', 'Pty.cs', 'TermView.cs', 'LispRepl.cs', 'LispLib.cs', 'LispData.cs', 'LispAi.cs', 'LispWin.cs', 'Favorites.cs', 'Welcome.cs', 'Ai.cs', 'AiLocal.cs', 'Updater.cs', 'Setup.cs', 'Undo.cs', 'UndoForm.cs', 'TableParse.cs', 'TableForm.cs', 'TableChart.cs', 'Lince.cs', 'LinceHtml.cs', 'LinceAgent.cs') {
+foreach ($f in 'CorbolPrompt.cs', 'Tabs.cs', 'Pty.cs', 'TermView.cs', 'LispRepl.cs', 'LispLib.cs', 'LispData.cs', 'LispAi.cs', 'LispWin.cs', 'Favorites.cs', 'Welcome.cs', 'Ai.cs', 'AiLocal.cs', 'Updater.cs', 'Setup.cs', 'Undo.cs', 'UndoForm.cs', 'TableParse.cs', 'TableForm.cs', 'TableChart.cs', 'Lince.cs', 'LinceHtml.cs', 'LinceAgent.cs', 'LispAgent.cs', 'LispDocs.cs', 'Docs.cs', 'CorbolAi.cs') {
     $src = Get-Content -Raw -Encoding UTF8 (Join-Path $root $f)
     foreach ($m in $call.Matches($src)) {
         $k = Join-Literals $m.Groups['en'].Value

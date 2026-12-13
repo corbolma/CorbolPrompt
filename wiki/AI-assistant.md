@@ -148,12 +148,31 @@ All the details are in the [[Lisp guide|Lisp-guide#ai-in-the-language]].
 |---|---|---|
 | **Claude Code** (default) | [Claude Code](https://claude.com/claude-code) installed and logged in; uses your subscription, no key | the account's default, or opus, sonnet, haiku |
 | **Claude (API)** | an Anthropic API key (pay as you go) | chosen from the list |
-| **OpenAI-compatible** | address, model and, if the service asks for it, a key: OpenAI, OpenRouter, Ollama, LM Studio... | the one you type |
+| **OpenAI-compatible** | address, model and, if the service asks for it, a key: OpenAI, Mistral, OpenRouter, Groq, Ollama, LM Studio (from the **Service** list, since 0.12.0)... | the one you type |
 | **Local assistant** | a PC with at least 16 GB of RAM; downloaded once (about 6 GB) | Ministral 3 8B or Qwen3.5 9B |
 
 - **Several Claude Code accounts:** choose one under **Account**; *Add...* creates one, *Log in again...* redoes the login.
 - **Internet search:** Claude Code only, see [below](#internet-search).
 - **Local assistant:** free, and data stays on the PC, but it is slower and less accurate: fine for simple questions. The first answer is slow because the model has to load; after 5 minutes without questions it closes and frees the memory.
+
+## Personal data
+*Since 0.12.0.* Towards online services (Claude Code, Claude API, OpenAI-compatible services) personal data leave as **placeholders** and come back real in the answer, only on your PC: PC and user name, emails, phone numbers, IBANs, cards, tax codes, VAT numbers, ID documents, number plates, addresses, public IPs, MACs, API keys and passwords (these never come back into the text).
+
+```
+you write:        why can't MARIO-PC send mail to mario.rossi@acme.it?
+leaves:           why can't [PC_1] send mail to [EMAIL_1]?
+comes back:       ... check the settings of MARIO-PC ...
+```
+
+In **⋯ → Assistant settings**:
+- **Personal data**: *Hide them from online services* (recommended), *Hide everything* (also home IPs, file names, identifiers) or *Do not hide them*.
+- **Private words**, separated by `;`: names of customers, of the company, of projects.
+- The local assistant sees everything: data does not leave the PC.
+
+In Lisp `(ai-anon "text")` shows the text exactly as it would leave. Recognition is made of rules (with the check digits of IBANs, cards, tax codes and VAT numbers): a person's name written inside the text is not recognised unless it is among the private words.
+
+## The same settings in all apps
+*Since 0.12.0.* With **Same settings in all Corbol apps** (at the bottom of the window) service, keys, models, personal data and private words also apply to the other apps that share them (for now CorbolIp). They are in `%APPDATA%\Corbol\ai.txt`, with the keys encrypted. If you untick it, the app goes back to its own settings.
 
 ## Internet search
 *Since version 0.6.0, Claude Code only.* If you allow it, the assistant can **search the internet and read web pages** to answer: useful for documentation, recent versions, little-known error messages.
@@ -180,12 +199,14 @@ In the [[WebLince|User-guide#weblince-the-text-browser]] tab, the text browser, 
 | the name, arguments, description and examples; if an attempt fails, the error | with `ai-defun` |
 | the request, the address, title, start of the text (4,000 characters), tables, hidden data and data sources of the page; if an attempt fails, the error | with `ai-scrape`, and with `extract` in WebLince |
 | the code and the error | with `(why)` |
+| the goal, the tools and their results (private data only after your yes, or never with the *only to the local assistant* option) | with `(agent ...)` in Lisp |
+| the question and the document passages found (up to 6) | with `(ask ... :docs ...)` in Lisp |
 | the shell and the command | with **Describe with the assistant** |
 | the title, address, text (up to 40,000 characters), links, list of tables (number, rows, column names) and, since 0.11.0, the hidden data and data sources of the WebLince page, instead of the screen lines | with a question from the WebLince tab, `summary`, `ask`, `translate`, `commands`; if the terminal lines option is off, it asks first |
 | the task, the steps taken and the current page (up to 12,000 characters) | at each step of `agent` in WebLince |
 | the searches and addresses chosen by the assistant, which may contain words from the question | to the search engine and the sites, with Claude Code and [internet search](#internet-search) on |
 
-Data goes to the service you chose; with the local assistant it stays on the PC. If there are passwords or confidential data on the screen, turn the option off in the settings. API keys are encrypted with Windows DPAPI. With Claude Code the assistant runs without tools: it doesn't read files or run commands; if you allow [internet search](#internet-search), it can only search and read web pages.
+Data goes to the service you chose, with [personal data](#personal-data) as placeholders; with the local assistant it stays on the PC. If there are passwords or confidential data on the screen, turn the option off in the settings. API keys are encrypted with Windows DPAPI. With Claude Code the assistant runs without tools: it doesn't read files or run commands; if you allow [internet search](#internet-search), it can only search and read web pages.
 
 ## If something goes wrong
 | Message or problem | What to do |

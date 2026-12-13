@@ -801,6 +801,23 @@ namespace CorbolPrompt
                 eng.Calls.Add(Tuple.Create("docs-search", JArgs("folder", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh"), "query", "x")));
                 Check("(agent \"chiavi\" :tools '(docs-search))", "\"risposta: 1\"");
                 CheckValue("docs-search: cartella vietata", eng.Results[0].Contains("access denied"), true);
+
+                // file-search: la ricerca di CorbolFile con CorbolLink (finto)
+                string asked = null;
+                it.LinkHook = (app, verb, args) => { asked = app + " " + verb + " " + string.Join("|", args); return "path\tscore\tsnippet\nC:\\Doc\\fattura.pdf\t0.71\tcaldaia\n"; };
+                eng.Calls.Clear();
+                eng.Calls.Add(Tuple.Create("file-search", JArgs("query", "fattura della caldaia")));
+                Check("(agent \"trova\" :tools '(file-search))", "\"risposta: 1\"");
+                CheckValue("file-search: comando a CorbolFile", asked, "CorbolFile search fattura della caldaia");
+                CheckValue("file-search: risultato non fidato", eng.Results[0].Contains("fattura.pdf") && eng.Results[0].Contains("trusted=\"no\""), true);
+                CheckValue("corbol-command: senza CorbolPrompt stesso", it.EvalString("(getf (find \"corbol-command\" (tools) :key (lambda (x) (getf x :name)) :test #'equal) :description)").ToString().Contains("CorbolPrompt:"), false);
+
+                // il comando docs di CorbolLink (TSV per le altre app)
+                string tsv = MainForm.DocsTsv(dir, "manutenzione caldaia", Path.Combine(root, "idx2"));
+                CheckValue("docs: intestazione TSV", tsv.StartsWith("file\tscore\ttext\n"), true);
+                CheckValue("docs: il file giusto", tsv.Contains("caldaia.txt\t"), true);
+                CheckValue("comandi nuovi spiegati all'IA", Corbol.Link.Apps.First(x => x.Name == "CorbolPrompt").Verbs.Contains("agent <goal>") &&
+                                                           Corbol.Link.Apps.First(x => x.Name == "CorbolFile").Verbs.Contains("search <query>"), true);
             }
             finally
             {

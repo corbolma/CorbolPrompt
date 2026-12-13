@@ -1,22 +1,31 @@
-# Copia il file condiviso del motore comune dell'IA (CorbolAi.cs, l'originale è qui in corbolPrompt) nelle altre app
-# Corbol che lo usano, e controlla che le copie siano identiche. Le app sono cartelle accanto a corbolPrompt.
+# Copia i file condivisi (l'originale è qui in corbolPrompt) nelle altre app Corbol e controlla che le copie siano identiche.
+# Le app sono cartelle accanto a corbolPrompt.
+#   - CorbolAi.cs   (motore comune dell'IA): le app che lo usano già
+#   - CorbolLink.cs (le app si parlano): tutte le app Corbol e CorbolSuite
 #   pwsh -File copy-shared.ps1          copia e controlla
 #   pwsh -File copy-shared.ps1 -Check   controlla soltanto (esce con 1 se una copia è diversa)
 param([switch]$Check)
 
-$apps = @('corbolIp')   # le app che usano già CorbolAi.cs (le altre si aggiungono qui quando passano al motore comune)
+$shared = [ordered]@{
+    'CorbolAi.cs'   = @('corbolIp')   # le altre si aggiungono qui quando passano al motore comune
+    'CorbolLink.cs' = @('corbol3D', 'corbolCalc', 'corbolFile', 'corbolImg', 'corbolIp', 'corbolMusic', 'corbolPad', 'corbolSup', 'corbolSys', 'corbolZ', 'corbolSuite')
+}
 $root = Split-Path -Parent $PSScriptRoot
-$src = Join-Path $PSScriptRoot 'CorbolAi.cs'
-$hash = (Get-FileHash $src -Algorithm SHA256).Hash
 $bad = 0
-foreach ($a in $apps) {
-    $dst = Join-Path (Join-Path $root $a) 'CorbolAi.cs'
-    if (-not $Check) { Copy-Item $src $dst -Force }
-    if (-not (Test-Path $dst) -or (Get-FileHash $dst -Algorithm SHA256).Hash -ne $hash) {
-        Write-Host "DIVERSO: $dst"
-        $bad++
-    } else {
-        Write-Host "uguale:  $dst"
+foreach ($file in $shared.Keys) {
+    $src = Join-Path $PSScriptRoot $file
+    $hash = (Get-FileHash $src -Algorithm SHA256).Hash
+    foreach ($a in $shared[$file]) {
+        $dir = Join-Path $root $a
+        if (-not (Test-Path $dir)) { Write-Host "manca la cartella: $dir"; continue }
+        $dst = Join-Path $dir $file
+        if (-not $Check) { Copy-Item $src $dst -Force }
+        if (-not (Test-Path $dst) -or (Get-FileHash $dst -Algorithm SHA256).Hash -ne $hash) {
+            Write-Host "DIVERSO: $dst"
+            $bad++
+        } else {
+            Write-Host "uguale:  $dst"
+        }
     }
 }
 if ($bad -gt 0) { exit 1 }

@@ -774,7 +774,48 @@ namespace CorbolPrompt
                 tm.Start();
                 return "ok: typed, not run";
             });
+            // agent <obiettivo>: (agent "obiettivo") scritto, non eseguito, nella scheda Lisp; l'utente lo legge e preme Invio
+            Corbol.Link.Handle("agent", delegate (List<string> a)
+            {
+                string goal = string.Join(" ", a).Trim();
+                if (goal.Length == 0) throw new Exception("agent: missing goal");
+                if (goal.Length > 4000) throw new Exception("agent: goal too long");
+                string code = "(agent \"" + goal.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", " ").Replace("\n", " ") + "\")";
+                Front();
+                var target = Tabs.FirstOrDefault(x => x.Shell.IsLisp && !x.Exited) ?? NewTab(ShellInfo.Find("lisp"), cur != null ? cur.Cwd : null);
+                var tm = new System.Windows.Forms.Timer { Interval = target.View.Visible ? 50 : 1000 };
+                tm.Tick += delegate
+                {
+                    tm.Stop(); tm.Dispose();
+                    if (!Tabs.Contains(target) || target.Exited) return;
+                    Activate(target);
+                    target.View.Paste(code);
+                    target.View.Focus();
+                };
+                tm.Start();
+                return "ok: typed, not run";
+            });
+            // docs <cartella> <domanda>: i pezzi dei documenti più vicini, come TSV (file, score, text); solo lettura, niente IA
+            Corbol.Link.Handle("docs", false, delegate (List<string> a)
+            {
+                if (a.Count < 2) throw new Exception("docs: <folder> <query>");
+                return DocsTsv(a[0], string.Join(" ", a.Skip(1)));
+            });
             Corbol.Link.Ready();
+        }
+
+        // Per il comando docs: l'indice della cartella (aggiornato) e i 8 pezzi più vicini
+        internal static string DocsTsv(string folder, string query, string indexDir = null)
+        {
+            if (!Directory.Exists(folder)) throw new Exception("docs: folder not found: " + folder);
+            var ix = new DocIndex(folder, indexDir);
+            if (EmbedServer.ModelReady) { ix.Embedder = t => EmbedServer.Instance.Embed(t); ix.EmbedderName = AiCatalog.Embedding.Id; }
+            ix.Update(null, null);
+            var sb = new StringBuilder("file\tscore\ttext\n");
+            foreach (var h in ix.Search(query, 8))
+                sb.Append(h.Chunk.File).Append('\t').Append(h.Score.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)).Append('\t')
+                  .Append(System.Text.RegularExpressions.Regex.Replace(h.Chunk.Text, @"\s+", " ")).Append('\n');
+            return sb.ToString();
         }
 
         void Front()

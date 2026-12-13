@@ -1440,6 +1440,7 @@ Sistema:
   (cd ""..""), (pwd), (ls), (read-file ""f.txt""), (write-file ""f.txt"" ""testo""), (load ""script.lisp"")
 Web (il lettore di WebLince): (web-text ""it.wikipedia.org/wiki/Lynx"") il testo, (web-table url 1) una tabella come righe, (web-links url), (web-search ""parole"")
   pagine fatte in JavaScript: (web-data url) i dati nascosti, (web-api url) le sorgenti dei dati, (ai-scrape url ""nomi e prezzi"") l'IA scrive il codice e dà la tabella
+IA: (ask ""domanda""), (ask ""domanda"" :docs ""cartella"") dai documenti, (agent ""obiettivo"") con gli strumenti di (tools), (deftool ...), (corbol :ip :scan)
 Altro: (apropos ""str"") cerca funzioni, (time (forma)), (clear), (exit).
 Tasti: frecce su/giù = cronologia, Tab = completa, → = accetta il suggerimento grigio, Ctrl+C = interrompe, Ctrl+L = pulisce lo schermo.
 Mentre scrivi, sotto la riga compaiono gli argomenti della funzione; quello che stai scrivendo è in chiaro.
@@ -1455,6 +1456,7 @@ System:
   (cd ""..""), (pwd), (ls), (read-file ""f.txt""), (write-file ""f.txt"" ""text""), (load ""script.lisp"")
 Web (WebLince's reader): (web-text ""en.wikipedia.org/wiki/Lynx"") the text, (web-table url 1) a table as rows, (web-links url), (web-search ""words"")
   pages built by JavaScript: (web-data url) the hidden data, (web-api url) the data sources, (ai-scrape url ""names and prices"") the AI writes the code and gives the table
+AI: (ask ""question""), (ask ""question"" :docs ""folder"") from documents, (agent ""goal"") with the tools of (tools), (deftool ...), (corbol :ip :scan)
 More: (apropos ""str"") finds functions, (time (form)), (clear), (exit).
 Keys: up/down arrows = history, Tab = complete, → = accept the grey suggestion, Ctrl+C = interrupt, Ctrl+L = clear the screen.
 While you type, the function's arguments appear below the line; the one you are typing is highlighted.

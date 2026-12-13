@@ -28,7 +28,8 @@ Prima di fare qualunque cosa l'app mostra cosa vuole fare l'assistente e chiede 
 | App | Comandi |
 |---|---|
 | CorbolPad | `open` file · `text` titolo, testo: scheda nuova con quel testo |
-| CorbolPrompt | `open` cartella: scheda nuova lì · `paste` comando, [cartella]: comando scritto ma non eseguito |
+| CorbolPrompt | `open` cartella: scheda nuova lì · `paste` comando, [cartella]: comando scritto ma non eseguito · *dalla 0.12.0* `agent` obiettivo: `(agent "obiettivo")` scritto nella scheda Lisp ma non eseguito · `docs` cartella, domanda: i pezzi dei documenti più vicini, come tabella |
+| CorbolFile | `open` cartella o file · *dalla 0.12.0* `search` domanda, [cartella]: i file più vicini per significato, come tabella (con la ricerca per significato attiva) |
 | CorbolImg | `open` immagini o cartella · `convert` file o cartelle: convertitore |
 | CorbolSys | `status`: stato del PC in breve · `report`: analisi completa (circa 10 secondi) |
 | CorbolIp | `status`: stato della rete (lo stesso testo di *Copia tutto*) · `scan`: dispositivi della rete locale, come tabella (qualche secondo; non scansiona in un dominio o con la VPN) |
@@ -38,8 +39,9 @@ Tutte rispondono anche a `show` (porta la finestra davanti), `ping` (nome e vers
 
 ## Sicurezza
 - Il collegamento è una *named pipe* di Windows, `CorbolLink.<App>.<utente>.<sessione>`, aperta **solo al tuo utente** e chiusa alle connessioni dalla rete.
-- Nessun comando cancella o modifica file; `paste` non esegue il comando.
+- Nessun comando cancella o modifica file; `paste` e `agent` non eseguono niente: scrivono e basta.
+- Dal Lisp di CorbolPrompt: `(corbol :ip :scan)` manda un comando, `(agent ...)` usa le app come strumenti con le conferme del guardiano (vedi [[Lisp|Lisp#lagente-e-i-documenti]]).
 - Le azioni chieste dall'assistente partono solo dopo la tua conferma.
 
 ## Per sviluppatori
-Il codice è in `CorbolLink.cs`, identico in tutte le app. Richiesta (UTF-8, una riga per campo, `\`, a capo e ritorno scritti come `\\`, `\n`, `\r`): `CORBOL/1`, il comando, il numero di argomenti, un argomento per riga. Risposta: `ok` oppure `err`, poi il testo.
+Il codice è in `CorbolLink.cs`, identico in tutte le app: l'originale è in CorbolPrompt e `copy-shared.ps1` lo copia nelle altre (con `CorbolAi.cs`, il motore comune dell'IA). Richiesta (UTF-8, una riga per campo, `\`, a capo e ritorno scritti come `\\`, `\n`, `\r`): `CORBOL/1`, il comando, il numero di argomenti, un argomento per riga. Risposta: `ok` oppure `err`, poi il testo.

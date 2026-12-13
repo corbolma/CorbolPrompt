@@ -346,6 +346,39 @@ The code of `ai-scrape` runs at once, but in a **fence**: a new Lisp, without yo
 
 Safety: `ai-defun` accepts only one `defun` with the right name. If the code uses system functions (`sh`, `pwsh`, `run`, `ps`, files, `eval`…), it defines it but does **not** try it on the examples, and says so: read it before using it. AI answers can be wrong, even when they sound sure.
 
+## The agent and documents
+*Since 0.12.0.* Lisp is the brain: the model chooses the tools, Lisp runs them, and a **guard** made of code (not of instructions to the AI) decides what can be done without asking.
+
+| | |
+|---|---|
+| `(agent "goal")`, `(agent "goal" :tools '(read-file web-search) :steps 8)` | the agent uses the tools until it answers; each step shows as a grey line, Ctrl+C stops it. Without `:tools` it uses all of them |
+| `(deftool name ((param :string "what it is") ...) "what it does" options... body...)` | a tool of yours. Types: `:string`, `:number`, `:integer`, `:boolean`, `:array`, `:object`. Options: `:level :read` (default), `:change` or `:external`; `:private t` (private data); `:untrusted t` (the result may hide instructions); `:url param`, `:path param` (checked by the guard) |
+| `(tools)` | the tools, with level and description |
+| `(ask "question" :docs "folder")` | the answer from the documents in the folder, with the sources `[1] file` |
+| `(docs-search "folder" "question" :n 5)`, `(docs-index "folder")` | the document passages closest to the question (`:file :score :text`); the index updates itself, only for changed files |
+| `(docs-download)` | downloads the model for documents (640 MB); usually not needed: CorbolFile's one is used |
+| `(corbol :ip :scan)`, `(corbol-apps)` | a command to another Corbol app (a table comes back as rows) and the list of apps |
+| `(ai-anon "text")` | the text as it would leave for an online service, with personal data as placeholders |
+
+Ready-made tools: `web-search`, `web-text`, `web-ask`, `read-file`, `list-files`, `processes`, `docs-search`, `docs-ask`, `file-search` (CorbolFile's search by meaning), `ip-status`, `ip-scan` (CorbolIp), `corbol-command` (a command to the other apps).
+
+```lisp
+λ> (ask "How much is my rent?" :docs "C:/Users/me/Documents/Home")
+λ> (deftool add ((a :number) (b :number)) "Adds two numbers." (+ a b))
+λ> (agent "Which 3 programs use the most memory? Search the web for what the first one does." :tools '(processes web-search web-ask))
+```
+
+**The guard**
+- **Changing something** (`:change`) or **sending data out** (`:external`): it always asks, showing the exact arguments.
+- **Sites**: each new site must be confirmed, with the full address (⚠ for names with letters from other alphabets); an allowed site cannot redirect to one that is not; only `http` and `https`.
+- **Never**, without asking: SSH keys, credentials, `.env` files, key and password files, browser profiles, Corbol app settings.
+- **Private data** (files, programs, devices): with an online service it asks once per tool; with **Files, programs and devices only to the local assistant** (assistant settings) it refuses; the local model sees them without asking.
+- **After untrusted content** (pages, files, device names) every read of private data and every search that would send data out asks again, with a ⚠ warning.
+- Results reach the model as **data**, between marks with a new code each time, without invisible characters. `docs-ask` and `web-ask` go through a **quarantined reader**: a call without tools that reads the document or page and only answers one question, so a hidden instruction can at most spoil the answer.
+- At most 8 steps (`:steps`) and 5 minutes; every step goes to the log `%LOCALAPPDATA%\Corbol\agent-log`.
+
+**Documents**: text, Word, Excel, PowerPoint, OpenDocument, PDF (with the Windows filters), split into passages of about 1000 characters and turned into vectors on the PC with Qwen3-Embedding 0.6B (the same model as CorbolFile's search by meaning). The index is in `%LOCALAPPDATA%\CorbolPrompt\docs`; `.git`, `node_modules` and the like and files with keys or credentials are left out. Without the model only words are searched. Only the passages found go to the chosen service, with personal data as placeholders.
+
 ## Windows
 | | |
 |---|---|
@@ -376,6 +409,6 @@ If you create `%APPDATA%\CorbolPrompt\init.lisp`, it is loaded when each Lisp ta
 
 ## Differences from Common Lisp
 Not available: CLOS (`defclass`, `defmethod`), packages, the condition system with restarts, multiple values (`values` returns the first one; `multiple-value-bind` binds only the first), ratios and complex numbers, reader macros, `tagbody`/`go`.
-Added on top of Common Lisp: data from the shell (`ps`, `->>`, `{…}`, `#fn(…)`, keywords as functions, JSON), AI (`ask`, `ask-data`, `ai-defun`, `why`), charts (`bar`, `hist`, `sparkline`), Windows functions (clipboard, `notify`, `http-get`, `watch`, `choose-file`…), `#t`/`#f`, and `[ ]` as a synonym of `( )`.
+Added on top of Common Lisp: data from the shell (`ps`, `->>`, `{…}`, `#fn(…)`, keywords as functions, JSON), AI (`ask`, `ask-data`, `ai-defun`, `why`, `agent`, `deftool`, `:docs`), charts (`bar`, `hist`, `sparkline`), Windows functions (clipboard, `notify`, `http-get`, `watch`, `choose-file`…), `#t`/`#f`, and `[ ]` as a synonym of `( )`.
 
 The assistant knows exactly this dialect: ask it to write or explain Lisp code; the blocks it suggests run with a click in the Lisp tab.

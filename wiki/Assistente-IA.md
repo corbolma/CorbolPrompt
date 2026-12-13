@@ -148,12 +148,31 @@ Tutti i dettagli sono nella [[Guida al Lisp|Lisp#lia-nel-linguaggio]].
 |---|---|---|
 | **Claude Code** (predefinito) | [Claude Code](https://claude.com/claude-code) installato e il login fatto; usa il tuo abbonamento, niente chiave | quello predefinito dell'account, oppure opus, sonnet, haiku |
 | **Claude (API)** | una chiave API di Anthropic (si paga a consumo) | si sceglie dall'elenco |
-| **Compatibile OpenAI** | indirizzo, modello e, se il servizio la chiede, chiave: OpenAI, OpenRouter, Ollama, LM Studio... | quello che scrivi |
+| **Compatibile OpenAI** | indirizzo, modello e, se il servizio la chiede, chiave: OpenAI, Mistral, OpenRouter, Groq, Ollama, LM Studio (dall'elenco **Servizio**, dalla 0.12.0)... | quello che scrivi |
 | **Assistente locale** | un PC con almeno 16 GB di RAM; si scarica una volta (circa 6 GB) | Ministral 3 8B o Qwen3.5 9B |
 
 - **Più account di Claude Code:** si scelgono da **Account**; *Aggiungi...* ne crea uno, *Accedi di nuovo...* rifà il login.
 - **Ricerca su internet:** solo con Claude Code, vedi [sotto](#ricerca-su-internet).
 - **Assistente locale:** gratis e i dati non escono dal PC, ma è più lento e meno preciso: va bene per domande semplici. La prima risposta tarda perché il modello deve caricarsi; dopo 5 minuti senza domande si chiude e libera la memoria.
+
+## Dati personali
+*Dalla 0.12.0.* Verso i servizi in rete (Claude Code, Claude API, servizi compatibili OpenAI) i dati personali partono come **segnaposti** e nella risposta tornano veri, solo sul tuo PC: il nome del PC e dell'utente, email, telefoni, IBAN, carte, codici fiscali, partite IVA, documenti, targhe, indirizzi, IP pubblici, MAC, chiavi API e password (queste non tornano mai nel testo).
+
+```
+tu scrivi:        perché MARIO-PC non riesce a scrivere a mario.rossi@acme.it?
+parte:            perché [PC_1] non riesce a scrivere a [EMAIL_1]?
+torna e vedi:     ... controlla le impostazioni di MARIO-PC ...
+```
+
+In **⋯ → Impostazioni dell'assistente**:
+- **Dati personali**: *Nascondili ai servizi in rete* (consigliato), *Nascondi tutto* (anche IP di casa, nomi dei file, identificativi) o *Non nasconderli*.
+- **Parole riservate**, separate da `;`: nomi di clienti, dell'azienda, di progetti.
+- L'assistente locale vede tutto: i dati non escono dal PC.
+
+Nel Lisp `(ai-anon "testo")` mostra il testo esattamente come partirebbe. Il riconoscimento è fatto di regole (con le cifre di controllo per IBAN, carte, codici fiscali e partite IVA): un nome di persona scritto in mezzo al testo non viene riconosciuto, a meno che non sia fra le parole riservate.
+
+## Le stesse impostazioni in tutte le app
+*Dalla 0.12.0.* Con **Stesse impostazioni in tutte le app Corbol** (in fondo alla finestra) servizio, chiavi, modelli, dati personali e parole riservate valgono anche per le altre app che le condividono (per ora CorbolIp). Sono in `%APPDATA%\Corbol\ai.txt`, con le chiavi cifrate. Se togli la spunta, l'app torna alle sue impostazioni.
 
 ## Ricerca su internet
 *Dalla versione 0.6.0, solo con Claude Code.* Se lo permetti, per rispondere l'assistente può **cercare su internet e leggere pagine web**: utile per documentazione, versioni recenti, messaggi d'errore poco noti.
@@ -180,12 +199,14 @@ Nella scheda [[WebLince|Guida-utente#weblince-il-browser-testuale]], il browser 
 | il nome, gli argomenti, la descrizione e gli esempi; se un tentativo non va, l'errore | con `ai-defun` |
 | la richiesta, l'indirizzo, il titolo, l'inizio del testo (4.000 caratteri), le tabelle, i dati nascosti e le sorgenti dei dati della pagina; se un tentativo non va, l'errore | con `ai-scrape`, e con `estrai` in WebLince |
 | il codice e l'errore | con `(why)` |
+| l'obiettivo, gli strumenti e i loro risultati (i dati privati solo dopo il tuo sì, o mai con l'opzione *solo all'assistente locale*) | con `(agent ...)` nel Lisp |
+| la domanda e i pezzi dei documenti trovati (fino a 6) | con `(ask ... :docs ...)` nel Lisp |
 | la shell e il comando | con **Descrivi con l'assistente** |
 | il titolo, l'indirizzo, il testo (fino a 40.000 caratteri), i link, l'elenco delle tabelle (numero, righe, nomi delle colonne) e, dalla 0.11.0, i dati nascosti e le sorgenti dei dati della pagina di WebLince, al posto delle righe dello schermo | con una domanda dalla scheda WebLince, `riassumi`, `chiedi`, `traduci`, `comandi`; se l'opzione delle righe del terminale è spenta, prima chiede conferma |
 | il compito, i passi fatti e la pagina attuale (fino a 12.000 caratteri) | a ogni passo di `agente` in WebLince |
 | le ricerche e gli indirizzi scelti dall'assistente, che possono contenere parole della domanda | al motore di ricerca e ai siti, con Claude Code e la [ricerca su internet](#ricerca-su-internet) accesa |
 
-I dati vanno al servizio che hai scelto; con l'assistente locale restano sul PC. Se sullo schermo ci sono password o dati riservati spegni l'opzione nelle impostazioni. Le chiavi API sono cifrate con DPAPI di Windows. Con Claude Code l'assistente gira senza strumenti: non legge file e non esegue comandi; se permetti la [ricerca su internet](#ricerca-su-internet), può solo cercare e leggere pagine web.
+I dati vanno al servizio che hai scelto, con i [dati personali](#dati-personali) come segnaposti; con l'assistente locale restano sul PC. Se sullo schermo ci sono password o dati riservati spegni l'opzione nelle impostazioni. Le chiavi API sono cifrate con DPAPI di Windows. Con Claude Code l'assistente gira senza strumenti: non legge file e non esegue comandi; se permetti la [ricerca su internet](#ricerca-su-internet), può solo cercare e leggere pagine web.
 
 ## Se qualcosa non va
 | Messaggio o problema | Cosa fare |

@@ -216,7 +216,7 @@ namespace CorbolPrompt
                 args => CallApp("CorbolIp", "scan", new List<string>()),
                 new Dictionary<string, object>());
             AddBuiltin(new AiTool { Name = "corbol-command", Description = "Sends a command to another Corbol app (it opens or changes something there). Apps and commands: " +
-                                    string.Join(" | ", Link.Apps.Where(x => !string.IsNullOrEmpty(x.Verbs)).Select(x => x.Name + ": " + x.Verbs)), Level = AiToolLevel.Change, Origin = "Corbol app" },
+                                    string.Join(" | ", Link.Apps.Where(x => !string.IsNullOrEmpty(x.Verbs) && x.Name != "CorbolPrompt").Select(x => x.Name + ": " + x.Verbs)), Level = AiToolLevel.Change, Origin = "Corbol app" },
                 args =>
                 {
                     var list = Arg(args, "args") as System.Collections.IEnumerable;
