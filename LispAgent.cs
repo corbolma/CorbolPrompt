@@ -42,6 +42,8 @@ namespace CorbolPrompt
         void AgentBuiltins()
         {
             BuiltinTools();
+            DocsTools();
+            DocsBuiltins();
 
             // (deftool nome (parametri) "descrizione" opzioni... corpo...): macro, il corpo diventa una lambda
             Def("deftool-fn", 4, 4, a => DefTool(a[0] as Sym, a[1], Str(a[2]), a[3]));
@@ -347,6 +349,7 @@ namespace CorbolPrompt
                 OnStep = (name, args) => { lock (steps0) steps0.Add(name + " " + args); }
             };
             currentGuard = guard;
+            currentAgentEngine = engine;
             agentCookies = new System.Net.CookieContainer();
             var cts = new CancellationTokenSource();
             AiResult res = null;
@@ -374,7 +377,7 @@ namespace CorbolPrompt
                     if (Interrupt) { cts.Cancel(); th.Join(3000); throw new LispInterrupted(); }
                 }
             }
-            finally { currentGuard = null; agentCookies = null; }
+            finally { currentGuard = null; agentCookies = null; currentAgentEngine = null; }
             if (res.Cancelled) throw new LispInterrupted();
             if (res.Error != null) throw new LispError("agent: " + res.Error);
             return (res.Text ?? "").Trim();

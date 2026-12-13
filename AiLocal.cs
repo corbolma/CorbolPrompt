@@ -42,6 +42,18 @@ namespace CorbolPrompt
     // cambiare sotto i piedi e lo SHA-256 resta valido. Entrambi vedono le immagini con il loro mmproj.
     static class AiCatalog
     {
+        // Modello per gli embeddings (ricerca nei documenti, (ask ... :docs)): lo stesso di CorbolFile, che di solito
+        // lo ha già scaricato. Qwen3-Embedding 0.6B, multilingue, Apache 2.0; repository ufficiale di Qwen, commit fissato.
+        public static readonly AiModel Embedding = new AiModel
+        {
+            Id = "qwen3-embedding-0.6b", Name = "Qwen3-Embedding 0.6B", Maker = "Alibaba", License = "Apache 2.0",
+            FileName = "Qwen3-Embedding-0.6B-Q8_0.gguf",
+            Url = "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/370f27d7550e0def9b39c1f16d3fbaa13aa67728/Qwen3-Embedding-0.6B-Q8_0.gguf",
+            Size = 639150592,
+            Sha256 = "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439",
+            MinRam = 4L << 30
+        };
+
         public const string Ministral = "ministral-3-8b";
         public const string Qwen = "qwen3.5-9b";
 
@@ -142,7 +154,7 @@ namespace CorbolPrompt
         {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), app, "ai");
         }
-        static readonly string[] Others = { "CorbolPad", "CorbolIp", "CorbolSys", "CorbolSup", "Corbol3D", "CorbolImg", "CorbolMusic", "AppPad", "AppIP" };
+        static readonly string[] Others = { "CorbolPad", "CorbolFile", "CorbolIp", "CorbolSys", "CorbolSup", "Corbol3D", "CorbolImg", "CorbolMusic", "AppPad", "AppIP" };
         static string[] Roots { get { return new[] { Root }.Concat(Others.Select(AiDir)).ToArray(); } }
         public static string ModelsDir { get { return Path.Combine(Root, "models"); } }
         public static string LlamaDir { get { return Path.Combine(Root, "llama"); } }
@@ -272,6 +284,7 @@ namespace CorbolPrompt
             foreach (var f in Directory.GetFiles(ModelsDir))
             {
                 string n = Path.GetFileName(f);
+                if (n.StartsWith(AiCatalog.Embedding.FileName, StringComparison.OrdinalIgnoreCase)) continue;   // documenti, (ask ... :docs): è a parte
                 if (keep != null && (n.StartsWith(keep.FileName, StringComparison.OrdinalIgnoreCase) ||
                                      (keep.VisionFile != null && n.StartsWith(keep.VisionFile, StringComparison.OrdinalIgnoreCase)))) continue;
                 try { File.Delete(f); } catch { }
@@ -320,7 +333,7 @@ namespace CorbolPrompt
                 {
                     string why = AiCatalog.Unsuitable(model);
                     if (why != null) throw new AiDownloadException(why);
-                    RemoveOtherModels(model);
+                    if (model != AiCatalog.Embedding) RemoveOtherModels(model);
                 }
                 // Prima il modello (HuggingFace), poi llama.cpp (GitHub): se uno dei due siti non risponde,
                 // intanto si porta a casa l'altro, che è il file più grande
@@ -509,7 +522,7 @@ namespace CorbolPrompt
 
         readonly object gate = new object();
         Process proc;
-        IntPtr job;
+        static IntPtr job;
         int port;
         string key, modelPath, visionPath, variant;
         volatile bool busy;
@@ -782,7 +795,7 @@ namespace CorbolPrompt
 
         // ---- Utilità ----
 
-        static int FreePort()
+        public static int FreePort()
         {
             var l = new TcpListener(IPAddress.Loopback, 0);
             l.Start();
@@ -791,7 +804,7 @@ namespace CorbolPrompt
             return p;
         }
 
-        static string RandomKey()
+        public static string RandomKey()
         {
             var b = new byte[24];
             using (var r = RandomNumberGenerator.Create()) r.GetBytes(b);
@@ -826,7 +839,7 @@ namespace CorbolPrompt
         [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr job, int cls, ref JOBOBJECT_EXTENDED_LIMIT_INFORMATION info, int size);
         [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
 
-        void AttachToJob(Process p)
+        public static void AttachToJob(Process p)
         {
             try
             {

@@ -63,7 +63,7 @@ multiple-value-bind (vars...) values-form &body body
 destructuring-bind (args) expression &body body
 progv symbols values &body body
 declaim &rest declarations
-ask question &optional data
+ask question &optional data &key docs n
 ask-data request &optional data &key fields
 ai-source name
 ai-scrape url what
@@ -74,6 +74,9 @@ corbol-apps
 deftool name (params) description &rest options-and-body
 tools
 agent goal &key tools steps
+docs-index folder
+docs-search folder query &key n
+docs-download
 json-parse text
 json-encode data &key pretty
 read-json file

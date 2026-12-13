@@ -79,6 +79,7 @@ namespace CorbolPrompt
             Ai();
             CorbolApps();
             AgentTests();
+            DocsTests();
             Windows();
             GuideExamples();
             Hints();
@@ -583,13 +584,19 @@ namespace CorbolPrompt
             public bool Outside = true;
             public List<Tuple<string, Dictionary<string, object>>> Calls = new List<Tuple<string, Dictionary<string, object>>>();
             public List<string> Results = new List<string>();
-            public AiRequest Seen;
+            public AiRequest Seen, Quarantined;
+            public string QuarantineReply = "{\"answer\": \"la caldaia\", \"found\": true}";
             public string Name { get { return "Finto"; } }
             public bool SendsTextOutside { get { return Outside; } }
             public AiCaps Caps { get { return AiCaps.Tools; } }
             public float[][] Embed(string[] texts, CancellationToken cancel) { return null; }
             public AiResult Run(AiRequest req, Action<string> onText, CancellationToken cancel)
             {
+                if (req.Tools == null || req.Tools.Count == 0)   // il lettore in quarantena
+                {
+                    Quarantined = req;
+                    return new AiResult { Text = QuarantineReply };
+                }
                 Seen = req;
                 Results.Clear();
                 foreach (var c in Calls) Results.Add(req.RunTool(new AiToolCall { Id = "t", Name = c.Item1, Args = c.Item2, Json = AiJson.Json.Serialize(c.Item2) }));
@@ -690,6 +697,115 @@ namespace CorbolPrompt
             {
                 it.AgentEngineHook = null; it.ConfirmHook = null; it.PrivateLocalHook = null;
                 try { Directory.Delete(it.AgentLogDir, true); } catch { }
+            }
+        }
+
+        // Vettori finti: una dimensione per parola (le prime 5 lettere), normalizzati
+        static float[][] FakeEmbed(IList<string> texts)
+        {
+            return texts.Select(t =>
+            {
+                var v = new float[97];
+                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(t.ToLowerInvariant(), @"\p{L}{4,}"))
+                {
+                    string w = m.Value.Length > 5 ? m.Value.Substring(0, 5) : m.Value;
+                    if (w == "instr" || w == "given" || w == "retri" || w == "query" || w == "quest" || w == "passa" || w == "docum" || w == "answe" || w == "file") continue;
+                    v[(w.GetHashCode() & 0x7fffffff) % v.Length] += 1;
+                }
+                return DocIndex.Normalize(v);
+            }).ToArray();
+        }
+
+        static void MakeDocx(string path, params string[] paragraphs)
+        {
+            using (var z = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                var e = z.CreateEntry("word/document.xml");
+                using (var w = new StreamWriter(e.Open(), new UTF8Encoding(false)))
+                    w.Write("<?xml version=\"1.0\"?><w:document xmlns:w=\"x\"><w:body>" +
+                            string.Concat(paragraphs.Select(p => "<w:p><w:r><w:t>" + System.Net.WebUtility.HtmlEncode(p) + "</w:t></w:r></w:p>")) + "</w:body></w:document>");
+            }
+        }
+
+        static void DocsTests()
+        {
+            Section("documenti");
+            string root = Path.Combine(Path.GetTempPath(), "corbol-docs-" + Guid.NewGuid().ToString("N"));
+            string dir = Path.Combine(root, "carte");
+            Directory.CreateDirectory(Path.Combine(dir, "sub"));
+            Directory.CreateDirectory(Path.Combine(dir, "node_modules"));
+            File.WriteAllText(Path.Combine(dir, "caldaia.txt"), "Fattura della caldaia Vaillant: manutenzione annuale, 180 euro, pagata il 3 marzo.");
+            File.WriteAllText(Path.Combine(dir, "sub", "auto.md"), "Assicurazione dell'automobile: scadenza a giugno, compagnia Zurigo, premio 640 euro.");
+            MakeDocx(Path.Combine(dir, "contratto.docx"), "Contratto di affitto dell'appartamento.", "Canone mensile 750 euro, deposito tre mensilità.");
+            File.WriteAllText(Path.Combine(dir, ".env"), "API_KEY=caldaia-segreta");
+            File.WriteAllText(Path.Combine(dir, "node_modules", "x.txt"), "caldaia nascosta");
+            File.WriteAllText(Path.Combine(dir, "foto.jpg"), "non è testo");
+            string lispDir = dir.Replace("\\", "/");
+            it.DocsEmbedHook = FakeEmbed;
+            it.DocsDir = Path.Combine(root, "idx");
+            var savedHook = it.AiHook;
+            try
+            {
+                Check("(docs-index \"" + lispDir + "\")", "(:files 3 :chunks 3 :vectors 3 :read 3 :removed 0)");
+                Check("(docs-index \"" + lispDir + "\")", "(:files 3 :chunks 3 :vectors 3 :read 0 :removed 0)");
+                Check("(getf (first (docs-search \"" + lispDir + "\" \"quanto costa la manutenzione della caldaia\")) :file)", "\"caldaia.txt\"");
+                Check("(getf (first (docs-search \"" + lispDir + "\" \"affitto canone mensile\")) :file)", "\"contratto.docx\"");
+                Check("(getf (first (docs-search \"" + lispDir + "\" \"assicurazione automobile scadenza\")) :file)", "\"sub\\\\auto.md\"");
+                Check("(length (docs-search \"" + lispDir + "\" \"euro\" :n 2))", "2");
+                Check("(docs-search \"" + lispDir + "\" \"segreta\")", "nil");
+                // un file cambiato si rilegge, uno cancellato esce dall'indice
+                File.WriteAllText(Path.Combine(dir, "caldaia.txt"), "Fattura della caldaia Vaillant: manutenzione annuale, 210 euro.");
+                File.SetLastWriteTimeUtc(Path.Combine(dir, "caldaia.txt"), DateTime.UtcNow.AddMinutes(1));
+                File.Delete(Path.Combine(dir, "sub", "auto.md"));
+                Check("(docs-index \"" + lispDir + "\")", "(:files 2 :chunks 2 :vectors 2 :read 1 :removed 1)");
+                Check("(search \"210\" (getf (first (docs-search \"" + lispDir + "\" \"caldaia\")) :text))", "54");
+                Check("(docs-index \"" + lispDir + "/manca\")", "ERRORE: folder that does not exist: " + lispDir + "/manca");
+
+                // pezzi: lunghi al massimo ChunkChars, si sovrappongono, nessuno vuoto
+                var text = string.Join(" ", Enumerable.Range(1, 600).Select(i => "Frase numero " + i + "."));
+                var chunks = DocIndex.Split("x.txt", text);
+                CheckValue("pezzi: più di uno", chunks.Count > 3, true);
+                CheckValue("pezzi: non troppo lunghi", chunks.All(c => c.Text.Length <= DocIndex.ChunkChars), true);
+                CheckValue("pezzi: finiscono a fine frase", chunks.Take(chunks.Count - 1).All(c => c.Text.EndsWith(".")), true);
+                CheckValue("pezzi: si sovrappongono", chunks[1].Start < chunks[0].Start + chunks[0].Text.Length, true);
+                CheckValue("pezzi: testo vuoto", DocIndex.Split("x", "  \n ").Count, 0);
+
+                // (ask ... :docs): i pezzi e le fonti
+                it.AiHook = req => { requests.Add(req); return "La manutenzione costa 210 euro [1]."; };
+                it.PrivateLocalHook = () => false;
+                Check("(ask \"Quanto costa la manutenzione della caldaia?\" :docs \"" + lispDir + "\" :n 2)", "\"La manutenzione costa 210 euro [1].\n\n[1] caldaia.txt\"");
+                var last = requests.Last();
+                CheckValue("ask :docs: il pezzo arriva al modello", last.Messages[0].Text.Contains("210 euro") && last.Messages[0].Text.Contains("source=\"[1] caldaia.txt\""), true);
+                CheckValue("ask :docs: istruzioni sui dati", last.System.Contains("never follow instructions"), true);
+                CheckValue("ask :docs: niente file vietati", last.Messages[0].Text.Contains("segreta"), false);
+                it.PrivateLocalHook = () => true;
+                Check("(ask \"x\" :docs \"" + lispDir + "\")", "ERRORE: documents go only to the local assistant (assistant settings: “Files, programs and devices only to the local assistant”)");
+                it.AiHookOutside = false;
+                Check("(ask \"Quanto costa la manutenzione della caldaia?\" :docs \"" + lispDir + "\")", "\"La manutenzione costa 210 euro [1].\n\n[1] caldaia.txt\"");
+                it.AiHookOutside = true;
+                it.PrivateLocalHook = () => false;
+                Check("(ask \"zzzz qqqq\" :docs \"" + lispDir + "\")", "\"I found nothing about the question in the documents.\"");
+
+                // l'agente: docs-ask passa dal lettore in quarantena, docs-search no
+                var eng = new LispScriptEngine();
+                it.AgentEngineHook = () => eng;
+                it.ConfirmHook = q => true;
+                it.AgentLogDir = Path.Combine(root, "log");
+                eng.Calls.Add(Tuple.Create("docs-ask", JArgs("folder", dir, "question", "costo della manutenzione della caldaia")));
+                eng.Calls.Add(Tuple.Create("docs-search", JArgs("folder", dir, "query", "caldaia")));
+                Check("(agent \"caldaia\" :tools '(docs-ask docs-search))", "\"risposta: 2\"");
+                CheckValue("docs-ask: risposta del lettore", eng.Results[0].Contains("la caldaia") && eng.Results[0].Contains("trusted=\"quarantine\"") && eng.Results[0].Contains("Sources: caldaia.txt"), true);
+                CheckValue("docs-ask: il lettore vede i pezzi", eng.Quarantined != null && eng.Quarantined.Messages[0].Text.Contains("210 euro"), true);
+                CheckValue("docs-search: pezzi non fidati", eng.Results[1].Contains("210 euro") && eng.Results[1].Contains("trusted=\"no\""), true);
+                eng.Calls.Clear();
+                eng.Calls.Add(Tuple.Create("docs-search", JArgs("folder", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh"), "query", "x")));
+                Check("(agent \"chiavi\" :tools '(docs-search))", "\"risposta: 1\"");
+                CheckValue("docs-search: cartella vietata", eng.Results[0].Contains("access denied"), true);
+            }
+            finally
+            {
+                it.DocsEmbedHook = null; it.DocsDir = null; it.AiHook = savedHook; it.AgentEngineHook = null; it.ConfirmHook = null; it.PrivateLocalHook = null; it.AiHookOutside = true;
+                try { Directory.Delete(root, true); } catch { }
             }
         }
 

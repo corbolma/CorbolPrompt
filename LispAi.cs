@@ -1,5 +1,6 @@
 // L'IA dentro il Lisp di CorbolPrompt, con il servizio scelto nelle impostazioni dell'assistente:
 //   (ask "domanda" [dato])                  risposta in testo
+//   (ask "domanda" :docs "cartella")         risposta dai documenti della cartella, con le fonti (LispDocs.cs)
 //   (ask-data "richiesta" [dato] :fields (:a :b))   risposta come dati Lisp (JSON letto con json-parse)
 //   (ai-defun nome (args) "cosa fa" :examples ((nome 2 3) 5 ...))
 //        il modello scrive la defun, il Lisp la legge, la prova sugli esempi e riprova con l'errore
@@ -39,7 +40,7 @@ namespace CorbolPrompt
         {
             "sh", "pwsh", "run", "run-lines", "ps", "cd", "delete-file", "write-file", "append-file", "with-open-file", "open",
             "mkdir", "setenv", "load", "eval", "exit", "quit", "intern", "read-from-string", "symbol-function", "fdefinition",
-            "ask", "ask-data", "ai-defun", "ai-scrape", "why", "ai-anon", "corbol", "corbol-apps", "agent", "deftool", "deftool-fn", "tools",
+            "ask", "ask-data", "ai-defun", "ai-scrape", "why", "ai-anon", "corbol", "corbol-apps", "agent", "deftool", "deftool-fn", "tools", "docs-index", "docs-search", "docs-download",
             "clipboard", "set-clipboard", "notify", "http-get", "http-post", "http-json", "watch", "watch-fn",
             "choose-file", "choose-folder", "out", "sent-table", "sent-page", "web-text", "web-links", "web-tables", "web-table", "web-page", "web-data", "web-api", "web-search"
         };
@@ -84,6 +85,10 @@ namespace CorbolPrompt
 
             Def("ask", 1, -1, a =>
             {
+                bool hasData = a.Length > 1 && !(a[1] is Sym && ((Sym)a[1]).IsKeyword);
+                var docs = KeyArg(a, hasData ? 2 : 1, ":docs", null);
+                if (docs != null)
+                    return AskDocs(Str(a[0]) + DataText(a, 1), Str(docs), Num.ToInt(KeyArg(a, hasData ? 2 : 1, ":n", 6L)));
                 var req = new AiRequest { System = "You are called from a CorbolPrompt Lisp program running on Windows; the answer goes back to the program as a string. Answer briefly, in plain text without markdown, in the language of the question." };
                 req.Messages.Add(new AiMessage("user", Str(a[0]) + DataText(a, 1)));
                 return AiText(req).Trim();
