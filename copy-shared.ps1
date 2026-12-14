@@ -7,7 +7,7 @@
 param([switch]$Check)
 
 $shared = [ordered]@{
-    'CorbolAi.cs'   = @('corbolIp')   # le altre si aggiungono qui quando passano al motore comune
+    'CorbolAi.cs'   = @('corbolIp', 'corbolSys', 'corbolSup')   # le altre si aggiungono qui quando passano al motore comune
     'CorbolLink.cs' = @('corbol3D', 'corbolCalc', 'corbolFile', 'corbolImg', 'corbolIp', 'corbolMusic', 'corbolPad', 'corbolSup', 'corbolSys', 'corbolZ', 'corbolSuite')
 }
 $root = Split-Path -Parent $PSScriptRoot
