@@ -172,7 +172,7 @@ In **⋯ → Assistant settings**:
 In Lisp `(ai-anon "text")` shows the text exactly as it would leave. Recognition is made of rules (with the check digits of IBANs, cards, tax codes and VAT numbers): a person's name written inside the text is not recognised unless it is among the private words.
 
 ## The same settings in all apps
-*Since 0.12.0.* With **Same settings in all Corbol apps** (at the bottom of the window) service, keys, models, personal data and private words also apply to the other apps that share them (for now CorbolIp). They are in `%APPDATA%\Corbol\ai.txt`, with the keys encrypted. If you untick it, the app goes back to its own settings.
+*Since 0.12.0.* With **Same settings in all Corbol apps** (at the bottom of the window) service, keys, models, personal data and private words also apply to the other apps that share them (CorbolIp, CorbolSys, CorbolSup, CorbolPad, CorbolCalc, CorbolImg, CorbolMusic, CorbolFile, Corbol3D, CorbolZ). They are in `%APPDATA%\Corbol\ai.txt`, with the keys encrypted. If you untick it, the app goes back to its own settings. In **CorbolSuite**, **AI assistant** button, the same settings are chosen in one place, with the list of installed apps and a box for each (changed while the app is closed).
 
 ## Internet search
 *Since version 0.6.0, Claude Code only.* If you allow it, the assistant can **search the internet and read web pages** to answer: useful for documentation, recent versions, little-known error messages.

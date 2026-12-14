@@ -172,7 +172,7 @@ In **⋯ → Impostazioni dell'assistente**:
 Nel Lisp `(ai-anon "testo")` mostra il testo esattamente come partirebbe. Il riconoscimento è fatto di regole (con le cifre di controllo per IBAN, carte, codici fiscali e partite IVA): un nome di persona scritto in mezzo al testo non viene riconosciuto, a meno che non sia fra le parole riservate.
 
 ## Le stesse impostazioni in tutte le app
-*Dalla 0.12.0.* Con **Stesse impostazioni in tutte le app Corbol** (in fondo alla finestra) servizio, chiavi, modelli, dati personali e parole riservate valgono anche per le altre app che le condividono (per ora CorbolIp). Sono in `%APPDATA%\Corbol\ai.txt`, con le chiavi cifrate. Se togli la spunta, l'app torna alle sue impostazioni.
+*Dalla 0.12.0.* Con **Stesse impostazioni in tutte le app Corbol** (in fondo alla finestra) servizio, chiavi, modelli, dati personali e parole riservate valgono anche per le altre app che le condividono (CorbolIp, CorbolSys, CorbolSup, CorbolPad, CorbolCalc, CorbolImg, CorbolMusic, CorbolFile, Corbol3D, CorbolZ). Sono in `%APPDATA%\Corbol\ai.txt`, con le chiavi cifrate. Se togli la spunta, l'app torna alle sue impostazioni. In **CorbolSuite**, pulsante **Assistente IA**, le stesse impostazioni si scelgono in un posto solo, con l'elenco delle app installate e una casella per ognuna (si cambia con l'app chiusa).
 
 ## Ricerca su internet
 *Dalla versione 0.6.0, solo con Claude Code.* Se lo permetti, per rispondere l'assistente può **cercare su internet e leggere pagine web**: utile per documentazione, versioni recenti, messaggi d'errore poco noti.
