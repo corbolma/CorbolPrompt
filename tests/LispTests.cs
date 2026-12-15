@@ -1106,6 +1106,83 @@ namespace CorbolPrompt
                 Model("[=1]");
                 Run("(know \"Monte Rosa, altezza?\")");
                 CheckValue("vettori rifatti", LastUser().Contains("Already answered"), true);
+
+                // ---- funzioni ----
+                Check("(dolist (r (brain)) (forget (getf r :question)))", "nil");
+                foreach (var p in new[] { "22|22", "1.000|nil", "1,5|1.5", "0,125|0.125", "1.000,50|1000.5", "1,000.50|1000.5", "1.000.000|1000000", "0039|nil", "-5|-5", "1234.567|1234.567", "16.12.2026|nil" })
+                    CheckValue("numero " + p, Printer.Print(BrainSlot.Number(p.Split('|')[0]), true), p.Split('|')[1]);
+                CheckValue("posti", string.Join(";", BrainSlot.Find("H2O 5km 10-3 (-4) l'IVA di 'un testo' e «x», 7.").Select(x => Printer.Print(x.Value, true))), "10;3;-4;\"un testo\";\"x\";7");
+                it.DocsEmbedHook = ts => ts.Select(x => x.Contains("IVA") ? new[] { 1f, 0f } : new[] { 0f, 1f }).ToArray();
+                string iva = "```lisp\n(defun iva (aliquota importo)\n  ; in percento\n  (if (< importo 0) (error \"negativo\"))\n  (/ (* aliquota importo) 100))\n(iva 22 100)\n(iva 10 50) 5 (iva 4 200) 8 (iva 22 0) 0\n```";
+                Model("[fn] L'IVA è 22,00 euro.", iva);
+                term.Clear();
+                Check("(know \"Quanto fa l'IVA al 22% su 100 euro?\")", "22");
+                CheckValue("fn: due richieste, avviso", requests.Count == 2 && term.ToString().Contains("learned the function (iva aliquota importo)"), true);
+                Model();
+                Check("(know \"quanto fa l'IVA al 10% su 250,5 euro\")", "25.05");
+                Check("(know \"Quanto fa l'IVA al 4% su 1.000.000 euro?\")", "40000");
+                CheckValue("fn: altri valori senza IA", requests.Count, 0);
+                Check("(list (length (brain)) (getf (first (brain)) :function) (getf (first (brain)) :uses))", "(1 \"iva aliquota importo\" 2)");
+                // un altro modo di dirla, con i valori in un altro ordine
+                Model("[=1 10 300]");
+                Check("(know \"IVA di 300 euro al 10%\")", "30");
+                CheckValue("fn: nell'elenco con i parametri", LastUser().Contains("[=1] Quanto fa l'IVA al 22% su 100 euro? -> (iva aliquota importo)"), true);
+                Model();
+                Check("(know \"iva di 500 euro al 4%\")", "20");
+                CheckValue("fn: il nuovo modo vale per altri valori", requests.Count, 0);
+                CheckValue("fn: il codice tiene commenti e a capo", File.ReadAllText(Directory.GetFiles(brainDir, "fn-*.lisp")[0]).Contains("(defun iva (aliquota importo)\n  ; in percento\n"), true);
+                // 1.000 è ambiguo: lo legge l'IA
+                Model("[=1 22 1000]");
+                Check("(know \"Quanto fa l'IVA al 22% su 1.000 euro?\")", "220");
+                CheckValue("fn: numero ambiguo, si chiede", requests.Count, 1);
+                // valori fuori dal dominio: si chiede, senza riproporre la funzione
+                Model("Non ha senso");
+                Check("(know \"Quanto fa l'IVA al 22% su -5 euro?\")", "\"Non ha senso\"");
+                CheckValue("fn: fuori dominio", LastUser(), "Quanto fa l'IVA al 22% su -5 euro?");
+                // una risposta insegnata vale più della funzione, che resta
+                Check("(learn \"Quanto fa l'IVA al 22% su 7 euro?\" \"uno e mezzo\")", "\"uno e mezzo\"");
+                Check("(list (know \"Quanto fa l'IVA al 22% su 7 euro?\") (know \"Quanto fa l'IVA al 22% su 50 euro?\"))", "(\"uno e mezzo\" 11)");
+                // testi tra virgolette
+                Model("[fn] asac", "(defun al-contrario (s) (reverse s))\n(al-contrario \"casa\")\n(al-contrario \"ab\") \"ba\" (al-contrario \"x\") \"x\"");
+                Check("(know \"Scrivi al contrario 'casa'\")", "\"asac\"");
+                Check("(know \"scrivi al contrario «Roma»\")", "\"amoR\"");
+
+                // quello che non diventa una funzione resta una risposta
+                Func<string, string, string, bool> notFn = (q, first, block) =>
+                {
+                    Model("[fn] " + first, block, block);
+                    string r = Run("(know " + Printer.Print(q, true) + ")");
+                    return r == Printer.Print(first, true) && Run("(getf (find " + Printer.Print(q, true) + " (brain) :key :question :test #'equal) :function)") == "nil";
+                };
+                CheckValue("fn: esempio sbagliato", notFn("Doppio di 4?", "8", "(defun doppio (n) (* n 2)) (doppio 4) (doppio 5) 11 (doppio 1) 2"), true);
+                CheckValue("fn: non va d'accordo con la risposta", notFn("Triplo di 4?", "13", "(defun triplo (n) (* n 3)) (triplo 4) (triplo 5) 15 (triplo 1) 3"), true);
+                CheckValue("fn: tocca il sistema", notFn("Cubo di 2?", "8", "(defun cubo (n) (sh \"echo NO\") (* n n n)) (cubo 2) (cubo 1) 1 (cubo 3) 27"), true);
+                CheckValue("fn: usa l'ora", notFn("Metà di 8?", "4", "(defun meta (n) (now) (/ n 2)) (meta 8) (meta 2) 1 (meta 6) 3"), true);
+                CheckValue("fn: valore inventato", notFn("Quarto di 8?", "2", "(defun quarto (n d) (/ n d)) (quarto 8 4) (quarto 4 4) 1 (quarto 12 4) 3"), true);
+                CheckValue("fn: nome già usato", notFn("Opposto di 8?", "8", "(defun abs (n) n) (abs 8) (abs 4) 4 (abs 12) 12"), true);
+                CheckValue("fn: non finisce", notFn("Infinito di 8?", "8", "(defun infinito (n) (loop (setq n (+ n 1)))) (infinito 8) (infinito 4) 4 (infinito 12) 12"), true);
+                Model("[fn] 44", "NO");
+                Check("(know \"22 + 22?\")", "\"44\"");
+                Model("Un fatto");
+                Run("(know \"Chi vinse i mondiali del 1982?\")");
+                CheckValue("un fatto: una richiesta sola", requests.Count, 1);
+                Model("Roma");
+                Run("(know \"Dove sta il Colosseo?\")");
+                CheckValue("senza valori: niente istruzioni sulle funzioni", requests[0].System.Contains("[fn]"), false);
+
+                // un file cambiato a mano non esce dal recinto
+                string marker = Path.Combine(brainDir, "uscito.txt").Replace("\\", "/");
+                foreach (var body in new[] { "(write-file \"" + marker + "\" \"x\")", "(funcall (symbol-function 'write-file) \"" + marker + "\" \"x\")", "(funcall 'write-file \"" + marker + "\" \"x\")",
+                                             "(with-open-file (s \"" + marker + "\" :direction :output) (princ 1 s))", "(funcall (find 1 '(1)) 2)" })
+                {
+                    File.WriteAllText(Path.Combine(brainDir, "fn-cattivo.lisp"), "(:question \"Cattivo 1\"\n :function (defun cattivo (n) " + body + " n)\n :args (0)\n :source \"user\")");
+                    Model("fermato");
+                    Run("(know \"Cattivo 5\")");
+                    CheckValue("recinto: " + body, requests.Count == 1 && !File.Exists(marker), true);
+                    Run("(forget \"cattivo 5\")");
+                }
+                Check("(forget \"Quanto fa l'IVA al 99% su 1 euro?\")", "t");
+                CheckValue("fn: dimenticata", Directory.GetFiles(brainDir, "fn-quanto*.lisp").Length, 0);
             }
             finally { try { Directory.Delete(brainDir, true); } catch { } it.AiHook = null; it.DocsEmbedHook = null; it.AiHookOutside = true; }
             }
