@@ -190,6 +190,7 @@ namespace CorbolPrompt
         public List<Prompt.Block> Commands = new List<Prompt.Block>();
         public CancellationTokenSource AiCancel;
         public DateTime AiStart;
+        public volatile AiSent Sent;     // l'ultima richiesta del pannello com'è partita ("Vedi cosa parte...")
         public string InputText = "";
         public string CustomName = "";   // nome dato dall'utente; vuoto = nome automatico (shell e cartella)
         public int Notice;               // comando lungo finito senza che la scheda fosse attiva: 1 riuscito, 2 fallito
@@ -316,7 +317,7 @@ namespace CorbolPrompt
         readonly FlowLayoutPanel cmdPanel = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, BackColor = Color.White, Padding = new Padding(0, 4, 0, 0) };
         readonly Label lbBusy = new Label { Dock = DockStyle.Bottom, Height = 0, ForeColor = Color.DimGray, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
         readonly TextBox input = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, AcceptsReturn = false };
-        readonly Button btSend = new Button(), btNewChat = new Button(), btHistory = new Button(), btMic = new Button();
+        readonly Button btSend = new Button(), btNewChat = new Button(), btHistory = new Button(), btMic = new Button(), btSent = new Button();
         int histPos = -1;        // domanda della cronologia mostrata con ↑/↓ (-1 = nessuna: si sta scrivendo)
         string histDraft = "";   // quello che si stava scrivendo prima di sfogliare la cronologia
         readonly System.Windows.Forms.Timer busyTimer = new System.Windows.Forms.Timer { Interval = 1000 };
@@ -1725,6 +1726,8 @@ namespace CorbolPrompt
             tips.SetToolTip(btNewChat, L.T("Nuova conversazione: l'assistente dimentica quella di questa scheda", "New conversation: the assistant forgets the one of this tab"));
             tips.SetToolTip(input, L.T("Invio = chiedi, Maiusc+Invio = a capo, ↑/↓ = domande già fatte, Esc = torna al terminale", "Enter = ask, Shift+Enter = new line, ↑/↓ = previous questions, Esc = back to the terminal"));
             tips.SetToolTip(btHistory, L.T("Domande recenti", "Recent questions"));
+            btSent.Text = L.T("Vedi cosa parte...", "See what is sent...");
+            tips.SetToolTip(btSent, L.T("Il testo esatto dell'ultima richiesta di questa scheda, con i segnaposti al posto dei dati personali", "The exact text of this tab's last request, with placeholders instead of personal data"));
             UpdateSendButton();
             UpdateService();
             UpdateBusy();
@@ -2060,12 +2063,20 @@ namespace CorbolPrompt
             panel.BackColor = Color.White;
             panel.Padding = new Padding(8, 6, 8, 8);
             aiTitle.Font = new Font(Font, FontStyle.Bold);
-            var header = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, RowCount = 1, AutoSize = true, Padding = new Padding(0, 0, 0, 6), BackColor = Color.White };
+            var header = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 3, RowCount = 1, AutoSize = true, Padding = new Padding(0, 0, 0, 6), BackColor = Color.White };
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             aiService.Height = aiTitle.PreferredHeight;
             header.Controls.Add(aiTitle, 0, 0);
             header.Controls.Add(aiService, 1, 0);
+            aiTitle.Anchor = AnchorStyles.Left;
+            btSent.AutoSize = true;
+            btSent.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            btSent.Margin = new Padding(S(6), 0, 0, 0);
+            btSent.UseMnemonic = false;
+            btSent.Click += delegate { ShowSent(); };
+            header.Controls.Add(btSent, 2, 0);
             aiService.Cursor = Cursors.Hand;
             aiService.Click += delegate { ShowAiSettings(); };
 
@@ -2142,6 +2153,20 @@ namespace CorbolPrompt
             string s = AiSettings.Describe();
             aiService.Text = s;
             tips.SetToolTip(aiService, s + "\n" + L.T("Clic per cambiare servizio o account", "Click to change service or account"));
+        }
+
+        // L'ultima richiesta della scheda, com'è partita verso il servizio
+        void ShowSent()
+        {
+            var sent = cur != null ? cur.Sent : null;
+            if (sent == null)
+            {
+                MessageBox.Show(this, L.T("In questa scheda non è ancora partita nessuna richiesta dal pannello. Fai una domanda, poi qui vedi il testo esatto che è stato mandato.",
+                                          "No request has been sent from the panel in this tab yet. Ask a question, then here you see the exact text that was sent."),
+                                "CorbolPrompt", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            using (var f = new AiSentForm(sent)) f.ShowDialog(this);
         }
 
         void ShowAiSettings()
@@ -2490,6 +2515,7 @@ namespace CorbolPrompt
             if (cur == null) return;
             if (cur.AiCancel != null) cur.AiCancel.Cancel();
             cur.History.Clear();
+            cur.Sent = null;
             cur.Commands.Clear();
             Welcome(cur);
             ShowCommands(cur);
@@ -2774,7 +2800,11 @@ namespace CorbolPrompt
             ThreadPool.QueueUserWorkItem(delegate
             {
                 AiResult res;
-                try { res = provider.Run(req, null, token); }
+                try
+                {
+                    t.Sent = AiSent.Of(provider, req);
+                    res = provider.Run(req, null, token);
+                }
                 catch (Exception ex) { res = new AiResult { Error = ex.Message }; }
                 try { BeginInvoke((Action)(() => OnAnswer(t, text, res))); } catch { }
             });

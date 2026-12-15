@@ -83,6 +83,7 @@ namespace CorbolPrompt
             Windows();
             GuideExamples();
             Hints();
+            SentTests();
             Console.WriteLine(fail == 0 ? "TUTTI OK (" + total + " controlli)" : fail + " FALLITI su " + total);
             return fail == 0 ? 0 : 1;
         }
@@ -921,6 +922,52 @@ namespace CorbolPrompt
             CheckValue("why: codice ed errore arrivano al modello", LastUser(), "Code:\n(car 5)\n\nError: non è un cons: 5");
             CheckValue("why: lingua dell'app", requests[0].System.EndsWith("reply in English."), true);
             it.AiHook = null;
+        }
+
+        // ---------------------------------------------------------------------------
+        // "Vedi cosa parte...": la copia è il testo che arriva al servizio, con i segnaposti
+        sealed class SentEngine : IAiEngine
+        {
+            public bool Outside = true;
+            public AiRequest Seen;
+            public string Name { get { return "Finto"; } }
+            public bool SendsTextOutside { get { return Outside; } }
+            public AiCaps Caps { get { return AiCaps.None; } }
+            public float[][] Embed(string[] texts, System.Threading.CancellationToken cancel) { return null; }
+            public AiResult Run(AiRequest r, Action<string> onText, System.Threading.CancellationToken cancel) { Seen = r; return new AiResult { Text = "ok" }; }
+        }
+
+        static void SentTests()
+        {
+            Section("vedi cosa parte");
+            var anon = new Anonymizer();
+            anon.AddKnownValue("MARCO-LAPTOP", "PC");
+            var inner = new SentEngine();
+            var e = AnonEngine.Wrap(inner, anon);
+            var req = new AiRequest { System = "Istruzioni per MARCO-LAPTOP" };
+            req.Messages.Add(new AiMessage("user", "Chi è mario@acme.it?"));
+            req.Messages.Add(new AiMessage("assistant", "Non lo so."));
+            req.Messages.Add(new AiMessage("user", "MARCO-LAPTOP non scrive a mario@acme.it,\r\nvedi [ABC_1]"));
+            var s = AiSent.Of(e, req);
+            e.Run(req, null, System.Threading.CancellationToken.None);
+            CheckValue("istruzioni come partono", s.System, inner.Seen.System);
+            CheckValue("ultimo messaggio come parte", s.Message.Substring(s.LastStart), inner.Seen.Messages[2].Text.Replace("\r\n", "\n"));
+            CheckValue("segnaposti nel messaggio", s.Message.Substring(s.LastStart), "[PC_1] non scrive a [EMAIL_1],\nvedi [ABC_1]");
+            CheckValue("c'è anche la conversazione", s.Message.Contains("Chi è [EMAIL_1]?") && s.Message.Contains("Non lo so."), true);
+            CheckValue("niente valori veri", (s.System + s.Message).Contains("MARCO") || s.Message.Contains("acme"), false);
+            CheckValue("dati diversi nascosti ([ABC_1] non conta)", s.HiddenCount, 2);
+
+            // Claude Code riceve un testo solo
+            var cc = AnonEngine.Wrap(new ClaudeCodeEngine(), anon);
+            s = AiSent.Of(cc, req);
+            CheckValue("Claude Code: il testo di stdin", s.Message, ClaudeCodeEngine.UserText(((AnonEngine)cc).Outgoing(req)).Replace("\r\n", "\n"));
+            CheckValue("Claude Code: ultimo messaggio", s.Message.Substring(s.LastStart).StartsWith("[PC_1] non scrive"), true);
+
+            // anonimizzazione spenta, e motore sul PC: valori veri
+            s = AiSent.Of(AnonEngine.Wrap(new SentEngine(), new Anonymizer(Anonymizer.Off)), req);
+            CheckValue("spenta: valori veri", s.Hidden == false && s.Outside && s.System == "Istruzioni per MARCO-LAPTOP" && s.HiddenCount == 0, true);
+            s = AiSent.Of(AnonEngine.Wrap(new SentEngine { Outside = false }, anon), req);
+            CheckValue("locale: non esce", !s.Outside && s.System == "Istruzioni per MARCO-LAPTOP", true);
         }
 
         static void CheckValue(string what, object got, object expected)

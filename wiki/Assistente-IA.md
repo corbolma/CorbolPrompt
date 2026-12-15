@@ -176,6 +176,8 @@ In **⋯ → Impostazioni dell'assistente**:
 - **Vedi i dati nascosti...** apre la tabella dei segnaposti di questa sessione: per ognuno il tipo e il valore vero (password e chiavi restano coperte finché non spunti **Mostra password e chiavi**). La tabella è solo in memoria e si svuota quando chiudi l'app.
 - L'assistente locale vede tutto: i dati non escono dal PC.
 
+**Vedi cosa parte...**, in cima al pannello dell'assistente (*dalla 0.14.0*), mostra l'ultima richiesta della scheda com'è partita: la conversazione, le righe del terminale e la domanda, e in un'altra linguetta le istruzioni dell'app. I segnaposti sono evidenziati in giallo, così si vede subito se qualcosa è rimasto in chiaro. La copia sta solo in memoria e **Nuova chat** la cancella. Riguarda le domande del pannello, non il Lisp né l'agente di WebLince; Claude Code può aggiungere informazioni sue (per esempio sull'account), che lì non si vedono.
+
 Nel Lisp `(ai-anon "testo")` mostra il testo esattamente come partirebbe. Il riconoscimento è fatto di regole (con le cifre di controllo per IBAN, carte, codici fiscali e partite IVA): un nome di persona scritto in mezzo al testo non viene riconosciuto, a meno che non sia fra le parole riservate.
 
 ## Le stesse impostazioni in tutte le app

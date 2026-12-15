@@ -176,6 +176,8 @@ In **⋯ → Assistant settings**:
 - **See the hidden data...** opens the table of this session's placeholders: the kind and the real value of each one (passwords and keys stay covered until you tick **Show passwords and keys**). The table is only in memory and is emptied when you close the app.
 - The local assistant sees everything: data does not leave the PC.
 
+**See what is sent...**, at the top of the assistant panel (*since 0.14.0*), shows the tab's last request as it left: the conversation, the terminal lines and the question, and in another tab the app's instructions. Placeholders are highlighted in yellow, so you see at once whether something was left in clear. The copy is only in memory and **New chat** deletes it. It covers the panel's questions, not Lisp or the WebLince agent; Claude Code may add information of its own (for example about the account), which is not shown there.
+
 In Lisp `(ai-anon "text")` shows the text exactly as it would leave. Recognition is made of rules (with the check digits of IBANs, cards, tax codes and VAT numbers): a person's name written inside the text is not recognised unless it is among the private words.
 
 ## The same settings in all apps
