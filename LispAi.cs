@@ -11,6 +11,7 @@
 //   (ai-anon "testo")                        il testo come partirebbe verso un servizio in rete (dati personali come segnaposti)
 //   (corbol-apps)                            le app Corbol: nome, a cosa servono, installate, aperte, comandi
 //   (corbol :ip :scan)                       un comando a un'altra app Corbol (CorbolLink): testo, o righe (plist) se è una tabella
+//   (know "domanda"), (learn ...), (forget ...), (brain)   la memoria delle risposte: vedi LispBrain.cs
 //   (deftool ...), (tools), (agent "obiettivo")   l'agente con gli strumenti: vedi LispAgent.cs
 // Compatibile con il compilatore csc di .NET Framework 4.x (C# 5).
 using System;
@@ -40,10 +41,12 @@ namespace CorbolPrompt
         {
             "sh", "pwsh", "run", "run-lines", "ps", "cd", "delete-file", "write-file", "append-file", "with-open-file", "open",
             "mkdir", "setenv", "load", "eval", "exit", "quit", "intern", "read-from-string", "symbol-function", "fdefinition",
-            "ask", "ask-data", "ai-defun", "ai-scrape", "why", "ai-anon", "corbol", "corbol-apps", "agent", "deftool", "deftool-fn", "tools", "docs-index", "docs-search", "docs-download",
+            "ask", "ask-data", "ai-defun", "ai-scrape", "why", "ai-anon", "corbol", "corbol-apps", "agent", "deftool", "deftool-fn", "tools", "docs-index", "docs-search", "docs-download", "know", "learn", "forget", "brain",
             "clipboard", "set-clipboard", "notify", "http-get", "http-post", "http-json", "watch", "watch-fn",
             "choose-file", "choose-folder", "out", "sent-table", "sent-page", "web-text", "web-links", "web-tables", "web-table", "web-page", "web-data", "web-api", "web-search"
         };
+
+        internal static bool IsSystemFn(string name) { return systemFns.Contains(name); }
 
         const int AiDefunAttempts = 3;
 
@@ -466,13 +469,16 @@ namespace CorbolPrompt
 
         // ---------- chiamata al modello ----------
 
-        string AiText(AiRequest req)
+        // web = false: anche se Claude Code può cercare su internet, questa volta no
+        string AiText(AiRequest req, bool web = true)
         {
             if (AiHook != null) return AiHook(req) ?? "";
             string missing;
             var provider = AiSettings.Create(out missing);
             if (provider == null)
                 throw new LispError("IA non configurata: " + missing + " " + L.T("Configurala dal menu ⋯ → Impostazioni dell'assistente.", "Set it up from the ⋯ menu → Assistant settings."));
+            var cc = web ? null : AiCore.Unwrap(provider) as ClaudeCodeEngine;
+            if (cc != null) cc.Web = false;
             var cts = new CancellationTokenSource();
             AiResult res = null;
             var th = new Thread(() =>

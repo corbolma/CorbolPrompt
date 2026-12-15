@@ -939,6 +939,108 @@ namespace CorbolPrompt
 
         static void SentTests()
         {
+            {
+            Section("memoria");
+            string brainDir = Path.Combine(Path.GetTempPath(), "corbol-brain-" + Guid.NewGuid().ToString("N"));
+            var clock = new DateTime(2026, 12, 16, 12, 0, 0, DateTimeKind.Utc);
+            bool brainOn = true;
+            it.BrainDir = brainDir; it.BrainClock = () => clock; it.BrainOnHook = () => brainOn;
+            it.AiHook = rq => { requests.Add(rq); return replies.Count > 0 ? replies.Dequeue() : "nessuna risposta preparata"; };
+            try
+            {
+                Check("(brain)", "nil");
+                Model("Roma");
+                term.Clear();
+                Check("(know \"Capitale d'Italia?\")", "\"Roma\"");
+                CheckValue("know: imparato", term.ToString().Contains("asked the AI and learned"), true);
+                CheckValue("know: un file solo", Directory.GetFiles(brainDir, "*.lisp").Length, 1);
+                CheckValue("know: file leggibile", File.ReadAllText(Directory.GetFiles(brainDir, "*.lisp")[0]).Contains("(:question \"Capitale d'Italia?\"\n :answer \"Roma\""), true);
+                Check("(getf (first (brain)) :ring)", ":near");
+                Model();
+                Check("(know \"  capitale  d’italia \")", "\"Roma\"");
+                CheckValue("know: la seconda volta niente IA", requests.Count, 0);
+                Check("(list (getf (first (brain)) :ring) (getf (first (brain)) :uses))", "(:core 1)");
+
+                // domande simili ma diverse non si confondono
+                Model("Parigi");
+                Check("(know \"Capitale di Francia?\")", "\"Parigi\"");
+                CheckValue("know: domanda diversa, si chiede", requests.Count, 1);
+                CheckValue("3.5 e 35 sono diversi", BrainStore.Normalize("Quanto fa 3.5?") != BrainStore.Normalize("Quanto fa 35?"), true);
+                CheckValue("C++ e C sono diversi", BrainStore.Normalize("Cos'è C++?") != BrainStore.Normalize("Cos'è C?"), true);
+                CheckValue("gli accenti contano", BrainStore.Id("è") != BrainStore.Id("e"), true);
+
+                // senza usi si allontana, ma non si cancella; un uso la riavvicina
+                clock = clock.AddDays(30);
+                Check("(= (getf (first (brain)) :weight) 1)", "t");
+                clock = clock.AddDays(90);
+                Check("(mapcar (lambda (r) (getf r :ring)) (brain))", "(:far :far)");
+                Model();
+                term.Clear();
+                Check("(know \"capitale d'italia\")", "\"Roma\"");
+                CheckValue("know: lontana ma trovata", requests.Count == 0 && term.ToString().Contains("far: it moves closer"), true);
+                Check("(getf (first (brain)) :ring)", ":near");
+                Check("(dotimes (i 40) (know \"capitale d'italia\"))", "nil");
+                Check("(= (getf (first (brain)) :weight) 16)", "t");
+
+                // quello che non si impara
+                Model("[?] Forse 12");
+                Check("(know \"Quanti file ho?\")", "\"Forse 12\"");
+                Model("Sole");
+                Check("(know \"Che tempo fa oggi?\")", "\"Sole\"");
+                Model("ok");
+                Check("(know \"la mia password: Segreta123! va bene?\")", "\"ok\"");
+                Check("(learn \"chiave\" \"password: Segreta123!\")", "ERRORE: learn: it contains a password or a key: not learned");
+                Check("(length (brain))", "2");
+
+                // con :days vale fino a quel giorno
+                Model("Sole", "Pioggia");
+                Check("(know \"Che tempo fa oggi?\" :days 2)", "\"Sole\"");
+                clock = clock.AddDays(2);
+                Check("(know \"Che tempo fa oggi?\")", "\"Sole\"");
+                clock = clock.AddDays(1);
+                Check("(know \"Che tempo fa oggi?\" :days 2)", "\"Pioggia\"");
+                Check("(know \"x\" :days 0)", "ERRORE: know: :days takes a number of days, 1 or more");
+                Check("(know \" ? \")", "ERRORE: know: the question is empty");
+
+                // learn, :fresh, forget
+                Check("(learn \"aliquote iva\" '(4 5 10 22))", "(4 5 10 22)");
+                Check("(know \"Aliquote IVA?\")", "(4 5 10 22)");
+                Check("(learn \"niente\" nil)", "nil");
+                Model();
+                Check("(know \"niente\")", "nil");
+                CheckValue("know: una risposta nil è una risposta", requests.Count, 0);
+                Check("(learn \"f\" #'car)", "ERRORE: learn: only text, numbers and lists can be learned");
+                Model("Nuova");
+                Check("(know \"aliquote iva\" :fresh t)", "\"Nuova\"");
+                Check("(know \"aliquote iva\")", "\"Nuova\"");
+                Check("(forget \"Aliquote IVA\")", "t");
+                Check("(forget \"Aliquote IVA\")", "nil");
+
+                // il file è un dato: il codice dentro non parte; rovinato, si chiede di nuovo
+                Check("(learn \"codice\" '(error \"partito\"))", "(error \"partito\")");
+                Check("(know \"codice\")", "(error \"partito\")");
+                File.WriteAllText(Path.Combine(brainDir, BrainStore.Id("codice") + ".lisp"), "(:question \"codice");
+                Model("rifatto");
+                Check("(know \"codice\")", "\"rifatto\"");
+                File.Delete(Path.Combine(brainDir, "weights.txt"));
+                Check("(know \"codice\")", "\"rifatto\"");
+
+                // spenta: chiede sempre, non legge e non scrive
+                brainOn = false;
+                Model("uno", "due");
+                Check("(know \"codice\")", "\"uno\"");
+                Check("(know \"mai vista\")", "\"due\"");
+                Check("(learn \"a\" 1)", "ERRORE: learn: the memory is off (assistant settings)");
+                brainOn = true;
+                Model();
+                Check("(know \"codice\")", "\"rifatto\"");
+                Model("tre");
+                Check("(know \"mai vista\")", "\"tre\"");
+                CheckValue("il codice scritto dall'IA non usa la memoria di nascosto", new[] { "know", "learn", "forget", "brain" }.All(n => Interp.IsSystemFn(n)), true);
+            }
+            finally { try { Directory.Delete(brainDir, true); } catch { } it.AiHook = null; }
+            }
+
             Section("vedi cosa parte");
             var anon = new Anonymizer();
             anon.AddKnownValue("MARCO-LAPTOP", "PC");

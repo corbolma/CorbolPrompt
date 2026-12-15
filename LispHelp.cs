@@ -77,6 +77,10 @@ agent goal &key tools steps
 docs-index folder
 docs-search folder query &key n
 docs-download
+know question &key days fresh
+learn question answer &key days
+forget question
+brain
 json-parse text
 json-encode data &key pretty
 read-json file

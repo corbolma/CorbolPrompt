@@ -115,6 +115,26 @@ namespace CorbolPrompt
                 Check("Annulla chiude", f.IsDisposed || !f.Visible);
                 Check("Annulla non scrive", app2.Set.Count == 0 && app2.Saves == 0 && File.ReadAllText(AiStore.FilePath) == before);
 
+                // ---- memoria: un interruttore solo, anche per un'app con impostazioni proprie ----
+                Check("memoria accesa di base, non scritta", AiStore.Brain && AiStore.Get("brain", null) == null);
+                var appB = new FakeApp();
+                appB.Set["ai.shared"] = "0"; appB.Set["ai.provider"] = "claudecode";
+                f = OpenForm(appB.Host());
+                Check("memoria: casella accesa", Ctl<CheckBox>(f, "chBrain").Checked);
+                Ctl<CheckBox>(f, "chBrain").Checked = false;
+                Click(f, Cancel);
+                Check("memoria: Annulla non la spegne", AiStore.Brain);
+                f = OpenForm(appB.Host());
+                Ctl<CheckBox>(f, "chBrain").Checked = false;
+                Click(f, "OK");
+                Check("memoria spenta per tutte", !AiStore.Brain && !appB.Set.ContainsKey("ai.brain"));
+                f = OpenForm(new FakeApp().Host());
+                Check("memoria: l'altra app la vede spenta", !Ctl<CheckBox>(f, "chBrain").Checked);
+                Ctl<CheckBox>(f, "chBrain").Checked = true;
+                Click(f, "OK");
+                Check("memoria riaccesa dall'altra app", AiStore.Brain);
+                before = File.ReadAllText(AiStore.FilePath);
+
                 // ---- app già configurata da sola: tiene le sue finché non si sceglie ----
                 var app3 = new FakeApp();
                 app3.Set["ai.provider"] = "openai"; app3.Set["ai.openai.url"] = "https://api.mistral.ai/v1"; app3.Set["ai.openai.model"] = "m1"; app3.Set["ai.openai.key"] = "cifrata:k3";
