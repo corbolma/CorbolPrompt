@@ -167,6 +167,7 @@ torna e vedi:     ... controlla le impostazioni di MARIO-PC ...
 In **⋯ → Impostazioni dell'assistente**:
 - **Dati personali**: *Nascondili ai servizi in rete* (consigliato), *Nascondi tutto* (anche IP di casa, nomi dei file, identificativi) o *Non nasconderli*.
 - **Parole riservate**, separate da `;`: nomi di clienti, dell'azienda, di progetti.
+- **Vedi i dati nascosti...** apre la tabella dei segnaposti di questa sessione: per ognuno il tipo e il valore vero (password e chiavi restano coperte finché non spunti **Mostra password e chiavi**). La tabella è solo in memoria e si svuota quando chiudi l'app.
 - L'assistente locale vede tutto: i dati non escono dal PC.
 
 Nel Lisp `(ai-anon "testo")` mostra il testo esattamente come partirebbe. Il riconoscimento è fatto di regole (con le cifre di controllo per IBAN, carte, codici fiscali e partite IVA): un nome di persona scritto in mezzo al testo non viene riconosciuto, a meno che non sia fra le parole riservate.

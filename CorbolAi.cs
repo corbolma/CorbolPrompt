@@ -1175,6 +1175,25 @@ namespace Corbol
         public bool Active { get { return Level != Off; } }
         public int Count { get { lock (gate) return byHolder.Count; } }
 
+        // Una riga della tabella: segnaposto, tipo, valore vero; Secret = non torna mai in chiaro nel testo
+        public sealed class Entry
+        {
+            public string Holder, Kind, Value;
+            public bool Secret;
+            public int Number;
+        }
+
+        // Copia della tabella di questa sessione, per mostrarla all'utente (CorbolAiForm.cs): per tipo e numero
+        public List<Entry> Entries()
+        {
+            lock (gate)
+                return byHolder.Select(kv => new Entry
+                {
+                    Holder = kv.Key, Kind = kindOf[kv.Key], Value = kv.Value, Secret = SecretKinds.Contains(kindOf[kv.Key]),
+                    Number = int.Parse(kv.Key.Substring(kv.Key.LastIndexOf('_') + 1).TrimEnd(']'), CultureInfo.InvariantCulture)
+                }).OrderBy(e => e.Kind, StringComparer.Ordinal).ThenBy(e => e.Number).ToList();
+        }
+
         // Valore → segnaposto (lo stesso se il valore c'è già). Valori vuoti o troppo corti non si nascondono.
         string Hold(string real, string kind)
         {

@@ -167,6 +167,7 @@ comes back:       ... check the settings of MARIO-PC ...
 In **⋯ → Assistant settings**:
 - **Personal data**: *Hide them from online services* (recommended), *Hide everything* (also home IPs, file names, identifiers) or *Do not hide them*.
 - **Private words**, separated by `;`: names of customers, of the company, of projects.
+- **See the hidden data...** opens the table of this session's placeholders: the kind and the real value of each one (passwords and keys stay covered until you tick **Show passwords and keys**). The table is only in memory and is emptied when you close the app.
 - The local assistant sees everything: data does not leave the PC.
 
 In Lisp `(ai-anon "text")` shows the text exactly as it would leave. Recognition is made of rules (with the check digits of IBANs, cards, tax codes and VAT numbers): a person's name written inside the text is not recognised unless it is among the private words.

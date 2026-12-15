@@ -158,6 +158,14 @@ namespace CorbolPrompt
             Same("segreto non torna nel testo", a.Restore("la chiave è [SEGRETO_1]"), "la chiave è [SEGRETO_1]");
             Same("segreto torna per gli strumenti", a.RestoreForTool("[SEGRETO_1]"), "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123");
             Same("minuscolo senza parentesi non si tocca", a.Restore("pc_1 utf_8 UTF_8"), "pc_1 utf_8 UTF_8");
+            // la tabella mostrata all'utente
+            var rows = a.Entries();
+            Same("tabella: righe per tipo", string.Join(" ", rows.Select(r => r.Holder)), "[EMAIL_1] [PC_1] [SEGRETO_1]");
+            Same("tabella: valore vero", rows[0].Value, "mario@acme.it");
+            Check("tabella: solo la chiave è un segreto", rows[2].Secret && !rows[0].Secret && !rows[1].Secret);
+            var many = new Anonymizer();
+            for (int i = 1; i <= 10; i++) many.Add("host" + i, "PC");
+            Same("tabella: ordine dei numeri", many.Entries()[9].Holder, "[PC_10]");
             // [PC_10] non deve diventare MARCO-LAPTOP + "0"
             var b = new Anonymizer();
             for (int i = 1; i <= 10; i++) b.Add("host" + i, "PC");

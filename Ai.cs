@@ -290,8 +290,10 @@ namespace CorbolPrompt
             var lCm = new Label { Text = L.T("Modello:", "Model:"), AutoSize = true, Location = new Point(40, y + 60) };
             cClaudeModel.Location = new Point(140, y + 56); cClaudeModel.Width = 200; cClaudeModel.Items.AddRange(ClaudeEngine.Models);
             y += 94;
-            rOpen.Text = L.T("Compatibile OpenAI (Mistral, OpenAI, OpenRouter, Ollama, LM Studio...)", "OpenAI-compatible (Mistral, OpenAI, OpenRouter, Ollama, LM Studio...)");
+            rOpen.Text = L.T("Compatibile OpenAI\n(Mistral, OpenAI, OpenRouter, Ollama, LM Studio...)", "OpenAI-compatible\n(Mistral, OpenAI, OpenRouter, Ollama, LM Studio...)");
             rOpen.Location = new Point(20, y); rOpen.AutoSize = true;
+            rOpen.CheckAlign = ContentAlignment.TopLeft; rOpen.TextAlign = ContentAlignment.TopLeft;   // due righe: il pallino sta sulla prima
+            y += 19;
             var lP = new Label { Text = L.T("Servizio:", "Service:"), AutoSize = true, Location = new Point(40, y + 30) };
             cPreset.Location = new Point(140, y + 26); cPreset.Width = 200;
             foreach (var pr in AiPresets.All) cPreset.Items.Add(pr.Name + (pr.Local ? " " + L.T("(sul PC)", "(on this PC)") : ""));
@@ -319,8 +321,11 @@ namespace CorbolPrompt
                            "PC and user name, emails, phone numbers, IBANs, tax codes, API keys... leave as placeholders ([PC_1]) and come back real in the answer, only here. Private words (separated by ;) for example names of customers or of the company. The local assistant sees everything: data does not leave the PC."),
                 AutoSize = true, MaximumSize = new Size(430, 0), Location = new Point(20, y + 58), ForeColor = Color.DimGray, Font = Font
             };
-            Controls.AddRange(new Control[] { lP, cPreset, lAnon, cAnon, lWords, tWords, lAnonNote });
-            y += 58 + lAnonNote.GetPreferredSize(new Size(430, 0)).Height + 14;
+            y += 58 + lAnonNote.GetPreferredSize(new Size(430, 0)).Height + 8;
+            var btAnonTable = new Button { Text = L.T("Vedi i dati nascosti...", "See the hidden data..."), Location = new Point(20, y), Size = new Size(170, 28) };
+            btAnonTable.Click += delegate { using (var f = new AnonTableForm(AiSettings.Anon)) f.ShowDialog(this); };
+            Controls.AddRange(new Control[] { lP, cPreset, lAnon, cAnon, lWords, tWords, lAnonNote, btAnonTable });
+            y += 28 + 16;
             int yLeft = y;
             y = yTop;
 
