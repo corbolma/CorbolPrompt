@@ -152,8 +152,14 @@ All the details are in the [[Lisp guide|Lisp-guide#ai-in-the-language]].
 | **Local assistant** | a PC with at least 16 GB of RAM; downloaded once (about 6 GB) | Ministral 3 8B or Qwen3.5 9B |
 
 - **Several Claude Code accounts:** choose one under **Account**; *Add...* creates one, *Log in again...* redoes the login.
+- **List**, next to the model of the OpenAI-compatible service, shows the available models; **Show** reveals the typed key.
+- **Effort** (Claude with key): low is faster, high more thorough.
+- **Test connection** asks the chosen service a minimal question, even before saving.
+- **Use the AI assistant in CorbolPrompt**: untick it to turn the assistant off; when off, no request leaves.
 - **Internet search:** Claude Code only, see [below](#internet-search).
 - **Local assistant:** free, and data stays on the PC, but it is slower and less accurate: fine for simple questions. The first answer is slow because the model has to load; after 5 minutes without questions it closes and frees the memory.
+- **Your own model:** at the bottom of the local models list, *Choose a .gguf file…*. With your own file CorbolPrompt uses text only.
+- **Measure speed** tries the local assistant on the processor and on the graphics card, and picks the latter only if it is at least 30% faster.
 
 ## Personal data
 *Since 0.12.0.* Towards online services (Claude Code, Claude API, OpenAI-compatible services) personal data leave as **placeholders** and come back real in the answer, only on your PC: PC and user name, emails, phone numbers, IBANs, cards, tax codes, VAT numbers, ID documents, number plates, addresses, public IPs, MACs, API keys and passwords (these never come back into the text).
@@ -173,7 +179,7 @@ In **⋯ → Assistant settings**:
 In Lisp `(ai-anon "text")` shows the text exactly as it would leave. Recognition is made of rules (with the check digits of IBANs, cards, tax codes and VAT numbers): a person's name written inside the text is not recognised unless it is among the private words.
 
 ## The same settings in all apps
-*Since 0.12.0.* With **Same settings in all Corbol apps** (at the bottom of the window) service, keys, models, personal data and private words also apply to the other apps that share them (CorbolIp, CorbolSys, CorbolSup, CorbolPad, CorbolCalc, CorbolImg, CorbolMusic, CorbolFile, Corbol3D, CorbolZ). They are in `%APPDATA%\Corbol\ai.txt`, with the keys encrypted. If you untick it, the app goes back to its own settings. In **CorbolSuite**, **AI assistant** button, the same settings are chosen in one place, with the list of installed apps and a box for each (changed while the app is closed).
+The settings window is the same in all Corbol apps: only the text at the top and the app's **options** box change. *Since 0.12.0.* With **Same settings in all Corbol apps** (at the bottom of the window) service, keys, models, personal data and private words also apply to the other apps that share them (CorbolIp, CorbolSys, CorbolSup, CorbolPad, CorbolCalc, CorbolImg, CorbolMusic, CorbolFile, Corbol3D, CorbolZ). They are in `%APPDATA%\Corbol\ai.txt`, with the keys encrypted. If you untick it, the app goes back to its own settings. In **CorbolSuite**, **AI assistant** button, the same settings are chosen in one place, with the list of installed apps and a box for each (changed while the app is closed).
 
 ## Internet search
 *Since version 0.6.0, Claude Code only.* If you allow it, the assistant can **search the internet and read web pages** to answer: useful for documentation, recent versions, little-known error messages.

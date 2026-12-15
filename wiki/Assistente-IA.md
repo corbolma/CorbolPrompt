@@ -152,8 +152,14 @@ Tutti i dettagli sono nella [[Guida al Lisp|Lisp#lia-nel-linguaggio]].
 | **Assistente locale** | un PC con almeno 16 GB di RAM; si scarica una volta (circa 6 GB) | Ministral 3 8B o Qwen3.5 9B |
 
 - **Più account di Claude Code:** si scelgono da **Account**; *Aggiungi...* ne crea uno, *Accedi di nuovo...* rifà il login.
+- **Elenca**, accanto al modello del servizio compatibile OpenAI, mostra i modelli disponibili; **Mostra** fa vedere la chiave scritta.
+- **Impegno** (Claude con chiave): basso è più veloce, alto più accurato.
+- **Prova connessione** fa una domanda minima al servizio scelto, prima ancora di salvare.
+- **Usa l'assistente IA in CorbolPrompt**: togli la spunta per spegnerlo; da spento non parte nessuna richiesta.
 - **Ricerca su internet:** solo con Claude Code, vedi [sotto](#ricerca-su-internet).
 - **Assistente locale:** gratis e i dati non escono dal PC, ma è più lento e meno preciso: va bene per domande semplici. La prima risposta tarda perché il modello deve caricarsi; dopo 5 minuti senza domande si chiude e libera la memoria.
+- **Un tuo modello:** in fondo all'elenco dei modelli locali, *Scegli un file .gguf…*. Di un file tuo CorbolPrompt usa solo il testo.
+- **Misura la velocità** prova l'assistente locale sul processore e sulla scheda video, e sceglie la seconda solo se è almeno del 30% più veloce.
 
 ## Dati personali
 *Dalla 0.12.0.* Verso i servizi in rete (Claude Code, Claude API, servizi compatibili OpenAI) i dati personali partono come **segnaposti** e nella risposta tornano veri, solo sul tuo PC: il nome del PC e dell'utente, email, telefoni, IBAN, carte, codici fiscali, partite IVA, documenti, targhe, indirizzi, IP pubblici, MAC, chiavi API e password (queste non tornano mai nel testo).
@@ -173,7 +179,7 @@ In **⋯ → Impostazioni dell'assistente**:
 Nel Lisp `(ai-anon "testo")` mostra il testo esattamente come partirebbe. Il riconoscimento è fatto di regole (con le cifre di controllo per IBAN, carte, codici fiscali e partite IVA): un nome di persona scritto in mezzo al testo non viene riconosciuto, a meno che non sia fra le parole riservate.
 
 ## Le stesse impostazioni in tutte le app
-*Dalla 0.12.0.* Con **Stesse impostazioni in tutte le app Corbol** (in fondo alla finestra) servizio, chiavi, modelli, dati personali e parole riservate valgono anche per le altre app che le condividono (CorbolIp, CorbolSys, CorbolSup, CorbolPad, CorbolCalc, CorbolImg, CorbolMusic, CorbolFile, Corbol3D, CorbolZ). Sono in `%APPDATA%\Corbol\ai.txt`, con le chiavi cifrate. Se togli la spunta, l'app torna alle sue impostazioni. In **CorbolSuite**, pulsante **Assistente IA**, le stesse impostazioni si scelgono in un posto solo, con l'elenco delle app installate e una casella per ognuna (si cambia con l'app chiusa).
+La finestra delle impostazioni è la stessa in tutte le app Corbol: cambiano solo il testo in alto e il riquadro **Opzioni** dell'app. *Dalla 0.12.0.* Con **Stesse impostazioni in tutte le app Corbol** (in fondo alla finestra) servizio, chiavi, modelli, dati personali e parole riservate valgono anche per le altre app che le condividono (CorbolIp, CorbolSys, CorbolSup, CorbolPad, CorbolCalc, CorbolImg, CorbolMusic, CorbolFile, Corbol3D, CorbolZ). Sono in `%APPDATA%\Corbol\ai.txt`, con le chiavi cifrate. Se togli la spunta, l'app torna alle sue impostazioni. In **CorbolSuite**, pulsante **Assistente IA**, le stesse impostazioni si scelgono in un posto solo, con l'elenco delle app installate e una casella per ognuna (si cambia con l'app chiusa).
 
 ## Ricerca su internet
 *Dalla versione 0.6.0, solo con Claude Code.* Se lo permetti, per rispondere l'assistente può **cercare su internet e leggere pagine web**: utile per documentazione, versioni recenti, messaggi d'errore poco noti.

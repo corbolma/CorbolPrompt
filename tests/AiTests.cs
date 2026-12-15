@@ -13,7 +13,7 @@ using Corbol;
 
 namespace CorbolPrompt
 {
-    static class AiTests
+    static partial class AiTests
     {
         static int fail, total;
         static string section;
@@ -53,6 +53,7 @@ namespace CorbolPrompt
             Guard();
             Agent();
             Quarantine();
+            FormTests();
             Console.WriteLine(fail == 0 ? "TUTTI OK (" + total + " controlli)" : fail + " FALLITI su " + total);
             return fail == 0 ? 0 : 1;
         }
