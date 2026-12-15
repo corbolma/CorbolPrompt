@@ -1037,8 +1037,77 @@ namespace CorbolPrompt
                 Model("tre");
                 Check("(know \"mai vista\")", "\"tre\"");
                 CheckValue("il codice scritto dall'IA non usa la memoria di nascosto", new[] { "know", "learn", "forget", "brain" }.All(n => Interp.IsSystemFn(n)), true);
+
+                // le stesse parole importanti: stessa domanda, senza IA; le coppie ingannevoli no
+                Func<string, string, bool> same = (x, y) => BrainStore.Canonical(BrainStore.Normalize(x)) == BrainStore.Canonical(BrainStore.Normalize(y));
+                foreach (var p in new[] { "Capitale d'Italia?|Qual è la capitale dell'Italia?", "Come si calcola l'IVA?|In che modo si calcola l'IVA?", "Che cos'è il DNS?|Spiegami cos'è il DNS",
+                                          "Cosa vuol dire HTTP 404?|Che significa HTTP 404?", "Com'è fatto un atomo?|come è fatto l'atomo", "What is the capital of France?|what is the capital of France please" })
+                    CheckValue("uguali: " + p, same(p.Split('|')[0], p.Split('|')[1]), true);
+                foreach (var p in new[] { "Capitale della Francia?|Capitale della Spagna?", "Come si converte da euro a dollari?|Come si converte da dollari a euro?", "Quanto fa il 22% di 100?|Quanto fa il 22% di 200?",
+                                          "Quali alimenti può mangiare un celiaco?|Quali alimenti non può mangiare un celiaco?", "Quando è morto Dante?|Dove è morto Dante?", "Chi era Carlo I d'Inghilterra?|Chi era Carlo d'Inghilterra?",
+                                          "Quanto è l'IVA?|Cos'è l'IVA?", "Voli da Roma|Voli per Roma", "Quanti giorni ha un anno?|Quante ore ha un anno?", "Cos'è C++?|Cos'è C?", "Con lo zucchero|Senza zucchero" })
+                    CheckValue("diverse: " + p, same(p.Split('|')[0], p.Split('|')[1]), false);
+
+                // domande simili: decide l'IA nella stessa chiamata; un nuovo modo di dirla si impara
+                Check("(dolist (r (brain)) (forget (getf r :question)))", "nil");
+                Check("(brain)", "nil");
+                int embeds = 0;
+                // vettori finti: 1 = alpi (Bianco e Rosa si somigliano), 2 = il resto
+                it.DocsEmbedHook = ts => ts.Select(x => { embeds++; return x.ToLowerInvariant().Contains("monte") ? new[] { 1f, 0f } : new[] { 0f, 1f }; }).ToArray();
+                Model("4806 metri");
+                Check("(know \"Quanto è alto il Monte Bianco?\")", "\"4806 metri\"");
+                CheckValue("memoria vuota: niente vettori", embeds, 0);
+                Model("[=1]");
+                term.Clear();
+                Check("(know \"Altezza del Monte Bianco\")", "\"4806 metri\"");
+                CheckValue("simile: la domanda nota è nell'elenco", LastUser(), "Question: Altezza del Monte Bianco\n\nAlready answered:\n[=1] Quanto è alto il Monte Bianco?");
+                CheckValue("simile: avviso", term.ToString().Contains("the same question as “Quanto è alto il Monte Bianco?”") && term.ToString().Contains("new wording is learned"), true);
+                Model();
+                Check("(know \"altezza Monte Bianco\")", "\"4806 metri\"");
+                CheckValue("simile: la seconda volta niente IA", requests.Count, 0);
+                Check("(list (length (brain)) (getf (first (brain)) :also))", "(1 (\"Altezza del Monte Bianco\"))");
+                Model("4634 metri");
+                Check("(know \"Quanto è alto il Monte Rosa?\")", "\"4634 metri\"");
+                CheckValue("simile ma diversa: imparata a parte", LastUser().Contains("[=1] Quanto è alto il Monte Bianco?") && Run("(length (brain))") == "2", true);
+                // numeri o negazioni diverse, o argomento lontano: nessun elenco
+                Model("no", "sì", "boh");
+                Run("(know \"Il Monte Bianco nel 1786 era alto uguale?\")");
+                CheckValue("numeri diversi: niente elenco", LastUser(), "Il Monte Bianco nel 1786 era alto uguale?");
+                Run("(know \"Quanto non è alto il Monte Bianco?\")");
+                CheckValue("negazione: niente elenco", LastUser(), "Quanto non è alto il Monte Bianco?");
+                Run("(know \"Come si fa il pane?\")");
+                CheckValue("lontana: niente elenco", LastUser(), "Come si fa il pane?");
+                // l'IA indica un numero che non c'è: si richiede senza elenco
+                Model("[=9]", "4478 metri");
+                Check("(know \"Quanto è alto il Monte Cervino?\")", "\"4478 metri\"");
+                CheckValue("numero inesistente: seconda richiesta senza elenco", requests.Count == 2 && LastUser() == "Quanto è alto il Monte Cervino?", true);
+
+                // ciò che insegna l'utente non va a un servizio in rete, al modello locale sì
+                Check("(learn \"Quanto è alto il monte di casa mia?\" 312)", "312");
+                Model("non so");
+                Run("(know \"Altezza monte di casa\" :days 1)");
+                CheckValue("insegnata dall'utente: non parte", LastUser().Contains("casa mia"), false);
+                it.AiHookOutside = false;
+                Model("[=1]");
+                Run("(know \"Che altezza ha il monte di casa mia?\")");
+                CheckValue("al modello locale sì", LastUser().Contains("casa mia?\n\nAlready answered"), true);
+                it.AiHookOutside = true;
+
+                // un modo di dirla accostato male si stacca, l'originale resta
+                Check("(learn \"Altezza del Monte Bianco\" \"4805,59\")", "\"4805,59\"");
+                Check("(list (know \"altezza del monte bianco\") (know \"quanto è alto il monte bianco\"))", "(\"4805,59\" \"4806 metri\")");
+                Check("(forget \"altezza monte bianco\")", "t");
+                Check("(know \"quanto è alto il monte bianco\")", "\"4806 metri\"");
+                // chi riceve una lista può cambiarla: la memoria no
+                Check("(learn \"tre numeri\" '(1 2 3))", "(1 2 3)");
+                Check("(let ((l (know \"tre numeri\"))) (setf (car l) 99) (know \"tre numeri\"))", "(1 2 3)");
+                // vettori rovinati: si rifanno
+                File.WriteAllText(Path.Combine(brainDir, "vectors.bin"), "x");
+                Model("[=1]");
+                Run("(know \"Monte Rosa, altezza?\")");
+                CheckValue("vettori rifatti", LastUser().Contains("Already answered"), true);
             }
-            finally { try { Directory.Delete(brainDir, true); } catch { } it.AiHook = null; }
+            finally { try { Directory.Delete(brainDir, true); } catch { } it.AiHook = null; it.DocsEmbedHook = null; it.AiHookOutside = true; }
             }
 
             Section("vedi cosa parte");
