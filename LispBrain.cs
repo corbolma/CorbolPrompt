@@ -364,12 +364,7 @@ namespace CorbolPrompt
 
             Def("learn", 2, -1, a =>
             {
-                string q = BrainQuestion("learn", Str(a[0]));
-                string expires = BrainExpires("learn", KeyArg(a, 2, ":days", null));
-                if (!BrainOn) throw new LispError("learn: " + L.T("la memoria è spenta (impostazioni dell'assistente)", "the memory is off (assistant settings)"));
-                if (BrainSecret(q) || BrainSecret(Printer.Print(a[1], false)))
-                    throw new LispError("learn: " + L.T("contiene una password o una chiave: non si impara", "it contains a password or a key: not learned"));
-                BrainIo("learn", () => BrainLearn(q, a[1], expires, "user"));
+                BrainLearnUser(Str(a[0]), a[1], KeyArg(a, 2, ":days", null));
                 return a[1];
             });
 
@@ -816,6 +811,45 @@ namespace CorbolPrompt
             if (k.IsFn) return k.Signature != null && k.Args != null && k.Args.Length > 0 ? k : null;
             return answered ? k : null;
         }
+
+        // Quello che insegna l'utente, con (learn) o con "Ricorda" nel pannello dell'assistente
+        void BrainLearnUser(string question, object answer, object days)
+        {
+            string q = BrainQuestion("learn", question);
+            string expires = BrainExpires("learn", days);
+            if (!BrainOn) throw new LispError("learn: " + L.T("la memoria è spenta (impostazioni dell'assistente)", "the memory is off (assistant settings)"));
+            if (BrainSecret(q) || BrainSecret(Printer.Print(answer, false)))
+                throw new LispError("learn: " + L.T("contiene una password o una chiave: non si impara", "it contains a password or a key: not learned"));
+            BrainIo("learn", () => BrainLearn(q, answer, expires, "user"));
+        }
+
+        // Per il pannello dell'assistente (Remember.cs). days = 0: vale sempre. Torna null, o il motivo per cui non si è salvato
+        public string BrainTeach(string question, string answer, int days)
+        {
+            try { BrainLearnUser(question, answer, days > 0 ? (object)(long)days : null); return null; }
+            catch (LispError e)
+            {
+                string m = e.Message.StartsWith("learn: ", StringComparison.Ordinal) ? e.Message.Substring(7) : e.Message;
+                return m.Length > 0 ? char.ToUpper(m[0]) + m.Substring(1) : m;
+            }
+        }
+
+        // C'è già una risposta che (learn) sostituirebbe? Le funzioni e gli altri modi di dirla restano
+        public bool BrainHasAnswer(string question)
+        {
+            if (BrainStore.Normalize(question).Length == 0) return false;
+            try
+            {
+                var b = Brain();
+                bool alias;
+                var k = BrainFind(BrainAll(b), question, b.Now(), out alias);
+                return k != null && !k.IsFn && !alias;
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        public static bool BrainMayChange(string question) { return BrainVolatileRx.IsMatch(question); }
 
         static int[] BrainInts(object list) { return ListItems(list).Where(x => x is long).Select(x => (int)(long)x).ToArray(); }
 

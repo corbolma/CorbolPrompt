@@ -1228,6 +1228,53 @@ namespace CorbolPrompt
                 CheckValue("mappa: il codice dell'IA non la apre", Interp.IsSystemFn("brain-map"), true);
             }
             finally { try { Directory.Delete(brainDir, true); } catch { } it.AiHook = null; it.DocsEmbedHook = null; it.AiHookOutside = true; }
+
+            Section("ricorda nel pannello");
+            string memDir = Path.Combine(Path.GetTempPath(), "corbol-ricorda-" + Guid.NewGuid().ToString("N"));
+            bool memOn = true;
+            it.BrainDir = memDir; it.BrainOnHook = () => memOn;
+            try
+            {
+                CheckValue("senza markdown, codice intatto", Prompt.Plain("## Titolo\r\nUsa **questo** `dir`:\n```powershell\nGet-Item **a**\n```\nFine."), "Titolo\nUsa questo dir:\n\nGet-Item **a**\n\nFine.");
+                CheckValue("nuova", it.BrainHasAnswer("Come elenco i file?"), false);
+                CheckValue("salvata", it.BrainTeach("Come elenco i file?", "Con \"dir\"\no ls", 0), null);
+                CheckValue("adesso c'è", it.BrainHasAnswer("come elenco i file"), true);
+                Check("(know \"come elenco i file\")", "\"Con \\\"dir\\\"\no ls\"");
+                CheckValue("dell'utente: non va in rete", File.ReadAllText(Directory.GetFiles(memDir, "*.lisp")[0]).Contains(":source \"user\""), true);
+                CheckValue("password", it.BrainTeach("chiave", "password: Segreta123!", 0), "It contains a password or a key: not learned");
+                CheckValue("domanda vuota", it.BrainTeach(" ? ", "x", 0), "The question is empty");
+                CheckValue("a scadenza", it.BrainTeach("Prezzo del pane?", "4 euro", 7), null);
+                Check("(stringp (getf (find \"Prezzo del pane?\" (brain :all t) :key (lambda (r) (getf r :question)) :test #'equal) :expires))", "t");
+                CheckValue("può cambiare", Interp.BrainMayChange("Prezzo del pane?") && !Interp.BrainMayChange("Capitale d'Italia?"), true);
+                memOn = false;
+                CheckValue("spenta", it.BrainTeach("a", "b", 0), "The memory is off (assistant settings)");
+                memOn = true;
+                using (var host = new System.Windows.Forms.Form())
+                using (var box = new System.Windows.Forms.RichTextBox { ReadOnly = true, DetectUrls = true })
+                {
+                    host.Controls.Add(box);
+                    var h = host.Handle; h = box.Handle;
+                    box.AppendText("Vedi https://example.com\n");
+                    int p1 = ChatLink.Append(box, "★ Ricorda...");
+                    box.AppendText("Altro testo e https://example.org qui\n");
+                    int p2 = ChatLink.Append(box, "★ Ricorda...");
+                    box.AppendText("fine\n");
+                    CheckValue("link: posizioni", box.Text.Substring(p1, 12) + box.Text.Substring(p2, 12), "★ Ricorda...★ Ricorda...");
+                    CheckValue("link: restano link", ChatLink.IsLink(box, p1) && ChatLink.IsLink(box, p1 + 11) && ChatLink.IsLink(box, p2 + 5), true);
+                    CheckValue("link: il resto no", ChatLink.IsLink(box, p1 + 13) || ChatLink.IsLink(box, p2 + 13), false);
+                }
+                using (var f = new RememberForm(it, "Come elenco\ni file?", "**Nuova**"))
+                {
+                    CheckValue("finestra: testi", f.SavedQuestion + "|" + f.SavedAnswer, "Come elenco i file?|Nuova");
+                    f.Show();
+                    f.AcceptButton.PerformClick();
+                    CheckValue("finestra: salvata", f.DialogResult, System.Windows.Forms.DialogResult.OK);
+                    Check("(know \"come elenco i file\")", "\"Nuova\"");
+                    if (Environment.GetEnvironmentVariable("CORBOL_SHOT") != null)
+                        using (var bmp = new System.Drawing.Bitmap(f.Width, f.Height)) { f.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, f.Width, f.Height)); bmp.Save(Environment.GetEnvironmentVariable("CORBOL_SHOT")); }
+                }
+            }
+            finally { try { Directory.Delete(memDir, true); } catch { } }
             }
 
             Section("vedi cosa parte");

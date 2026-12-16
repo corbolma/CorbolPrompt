@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace CorbolPrompt
@@ -104,6 +105,24 @@ Not supported: CLOS (defclass, defmethod), packages, real condition system and r
             p0 = Regex.Replace(p0, @"(\*\*|__|`)", "");                                  // grassetto, codice
             p0 = Regex.Replace(p0, @"\s+", " ").Trim().TrimEnd(':').Trim();
             return p0.Length > 500 ? p0.Substring(0, 499) + "…" : p0;
+        }
+
+        // La risposta senza i segni del markdown, per salvarla nella memoria: il codice resta com'è
+        public static string Plain(string reply)
+        {
+            var sb = new StringBuilder();
+            foreach (var part in Parts((reply ?? "").Replace("\r\n", "\n")))
+            {
+                string s = part.Value;
+                if (part.Key == null)
+                {
+                    s = Regex.Replace(s, @"^#{1,6}[ \t]+", "", RegexOptions.Multiline);
+                    s = Regex.Replace(s, @"\*\*(.+?)\*\*", "$1");
+                    s = Regex.Replace(s, @"`([^`\n]+)`", "$1");
+                }
+                if (s.Trim().Length > 0) sb.Append(s.Trim('\n')).Append("\n\n");
+            }
+            return Regex.Replace(sb.ToString(), @"\n{3,}", "\n\n").Trim();
         }
 
         // Pezzi della risposta, per mostrarla: testo normale e blocchi di codice (con il loro linguaggio)

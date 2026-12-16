@@ -188,6 +188,7 @@ namespace CorbolPrompt
         public Panel Pane;      // riquadro della vista affiancata (barretta col nome + terminale), creato quando serve
         public Label Header;
         public List<Prompt.Block> Commands = new List<Prompt.Block>();
+        public readonly List<Memorable> Memorables = new List<Memorable>();   // le risposte con "Ricorda" sotto
         public CancellationTokenSource AiCancel;
         public DateTime AiStart;
         public volatile AiSent Sent;     // l'ultima richiesta del pannello com'è partita ("Vedi cosa parte...")
@@ -2222,6 +2223,10 @@ namespace CorbolPrompt
             t.Chat = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = Color.White, Font = new Font("Segoe UI", 9.5f), DetectUrls = true };
             t.Chat.LinkClicked += (s, e) =>
             {
+                int at = t.Chat.GetCharIndexFromPosition(t.Chat.PointToClient(Cursor.Position));
+                var mem = t.Memorables.FirstOrDefault(m => at >= m.Start && at <= m.Start + m.Length);
+                // dopo il clic, non durante: la finestra si apre quando il riquadro ha finito con il mouse
+                if (mem != null) { BeginInvoke((Action)(() => Remember(t, mem))); return; }
                 string link = (e.LinkText ?? "").Trim();
                 if (link.StartsWith("www.", StringComparison.OrdinalIgnoreCase)) link = "http://" + link;
                 if (IsWebLink(link)) try { Process.Start(new ProcessStartInfo(link) { UseShellExecute = true }); } catch { }
@@ -2235,6 +2240,7 @@ namespace CorbolPrompt
         {
             var c = t.Chat;
             c.Clear();
+            t.Memorables.Clear();
             c.SelectionColor = Color.Gray;
             c.AppendText(t.Shell.IsLince
                 ? L.T("Chiedimi della pagina che stai leggendo: \"riassumila\", \"cosa dice dei requisiti?\", \"traducila\", \"quali comandi posso usare?\", \"mettimi in tabella i link ai PDF\". In WebLince puoi anche scrivere riassumi, chiedi …, traduci, comandi, lisp. I comandi che trovo li esegui tu, con un clic, in una scheda di shell; il codice Lisp per le tabelle nella scheda Lisp.\n",
@@ -2258,6 +2264,38 @@ namespace CorbolPrompt
             c.AppendText(text + "\n");
             c.SelectionStart = c.TextLength;
             c.ScrollToCaret();
+        }
+
+        // "★ Ricorda..." sotto una risposta
+        void OfferRemember(TermTab t, string question, string answer)
+        {
+            var c = ChatOf(t);
+            string label = "★ " + L.T("Ricorda...", "Remember...");
+            t.Memorables.Add(new Memorable { Start = ChatLink.Append(c, label), Length = label.Length, Question = question, Answer = answer });
+            c.ScrollToCaret();
+        }
+
+        Interp brainLisp;   // solo per scrivere nella memoria: non esegue niente
+
+        void Remember(TermTab t, Memorable m)
+        {
+            if (!Tabs.Contains(t)) return;
+            if (!AiStore.Brain)
+            {
+                if (MessageBox.Show(this, L.T("La memoria è spenta. Si accende nelle impostazioni dell'assistente, in «Memoria (tutte le app Corbol)».\n\nLe apro?",
+                                              "The memory is off. Turn it on in the assistant settings, under “Memory (all Corbol apps)”.\n\nOpen them?"),
+                                    "CorbolPrompt", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                ShowAiSettings();
+                if (!AiStore.Brain) return;
+            }
+            if (brainLisp == null) brainLisp = new Interp();
+            using (var f = new RememberForm(brainLisp, m.Question, m.Answer))
+            {
+                if (f.ShowDialog(this) != DialogResult.OK || !Tabs.Contains(t)) return;
+                // un altro clic riparte dal testo corretto
+                m.Question = f.SavedQuestion; m.Answer = f.SavedAnswer;
+                SayNote(t, L.F("★ Imparato: «{0}»", "★ Learned: “{0}”", m.Question));
+            }
         }
 
         void ShowChat(TermTab t)
@@ -2825,6 +2863,7 @@ namespace CorbolPrompt
             var said = new AiMessage("assistant", text);
             t.History.Add(said);
             SayReply(t, text.Length > 0 ? text : "…");
+            if (text.Length > 0) OfferRemember(t, question, text);
             t.Commands = Prompt.Blocks(text);
             Corbol.Link.RunActions(this, acts,
                 (a, txt, ok) => { if (Tabs.Contains(t)) Say(t, "CorbolPrompt", Corbol.Link.Note(a, txt, ok), ok ? Color.Gray : Color.DarkOrange); },
