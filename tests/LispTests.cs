@@ -1215,9 +1215,26 @@ namespace CorbolPrompt
                 CheckValue("mappa: niente IA", requests.Count, 0);
                 var scene = AiJson.Parse(sent);
                 CheckValue("mappa: scena privata", AiJson.Get(scene, "private"), true);
-                var drawn = ((System.Collections.IList)AiJson.Get(scene, "objects")).Cast<object>().Where(o => AiJson.Str(o, "type") == "points").ToList();
+                var views = ((System.Collections.IList)AiJson.Get(scene, "views")).Cast<object>().ToList();
+                CheckValue("mappa: due viste", string.Join(",", views.Select(v => AiJson.Str(v, "name"))) + " " + AiJson.Get(views[1], "flat"), "3D brain,Flat True");
+                if (Environment.GetEnvironmentVariable("CORBOL_MAP") != null)
+                {
+                    // una memoria finta, per guardare la mappa con CorbolZ-cli /render
+                    var rnd = new Random(7);
+                    var fake = Enumerable.Range(0, 70).Select(i => new BrainMap.Point { Id = "k" + i, Question = "Domanda numero " + i, Answer = "Risposta " + i, Note = "peso", IsFn = i % 6 == 0, Weight = 16 * Math.Pow(rnd.NextDouble(), 4), Uses = rnd.Next(14) }).ToList();
+                    File.WriteAllText(Environment.GetEnvironmentVariable("CORBOL_MAP"), BrainMap.Scene("Memoria del Lisp", fake));
+                }
+                var inside = Enumerable.Range(0, 500).Select(i => BrainMap.InBrain(BrainMap.Direction("k" + i), 2.999)).ToList();
+                CheckValue("mappa: dentro il cervello", inside.All(p => Math.Pow(p[0] / 2.25, 2) + Math.Pow(p[1] / 2.95, 2) + Math.Pow(p[2] / 2.25, 2) < 0.85), true);
+                var plane = BrainMap.OnPlane("abc", 2);
+                CheckValue("mappa: piatta, stessa distanza", Math.Abs(Math.Sqrt(plane[0] * plane[0] + plane[1] * plane[1]) - 2) < 1e-9 && plane[2] == 0, true);
+                var cards = ((System.Collections.IList)AiJson.Get(scene, "cards")).Cast<System.Collections.IList>().ToList();
+                foreach (var v in views)
+                {
+                var drawn = ((System.Collections.IList)AiJson.Get(v, "objects")).Cast<object>().Where(o => AiJson.Str(o, "type") == "points").ToList();
                 CheckValue("mappa: tutte le conoscenze", drawn.Sum(o => ((System.Collections.IList)AiJson.Get(o, "data", "rows")).Count).ToString(), Run("(length (brain))").ToString());
-                CheckValue("mappa: domanda e risposta al clic", drawn.SelectMany(o => ((System.Collections.IList)AiJson.Get(o, "data", "details")).Cast<string>()).Any(d => d.StartsWith("Domanda {strana} \"con virgolette\"  →  risposta segreta")), true);
+                CheckValue("mappa: domanda e risposta al clic", drawn.SelectMany(o => ((System.Collections.IList)AiJson.Get(o, "data", "cards")).Cast<int>()).Select(k => cards[k]).Any(c => (string)c[0] == "Domanda {strana} \"con virgolette\"" && (string)c[1] == "risposta segreta"), true);
+                }
                 it.LinkHook = (app, verb, args) => { throw new LispError("CorbolZ: comando sconosciuto \"scene\""); };
                 Check("(brain-map)", "ERRORE: brain-map: a newer CorbolZ is needed: update it");
                 it.LinkHook = (app, verb, args) => { throw new Exception("non deve chiamare"); };
