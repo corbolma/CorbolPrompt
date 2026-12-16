@@ -387,7 +387,7 @@ Safety: `ai-defun` accepts only one `defun` with the right name. If the code use
 **Turning it on and off:** assistant settings, **Memory (all Corbol apps)**. There is one switch for all the apps; for now the memory is used by CorbolPrompt's Lisp. When off, `know` always asks the AI and nothing is deleted.
 
 ### The map of the memory
-`(brain-map)` opens the memory in **CorbolZ** (0.6.0 or newer is needed). It does not use the AI and works even when the memory is off. Two views, chosen with the buttons above the drawing:
+`(brain-map)` opens the memory in **CorbolZ** (0.6.0 or newer is needed). It sends nothing to the AI and works even when the memory is off. Two views, chosen with the buttons above the drawing:
 
 - **3D brain:** at the centre, in the yellow core, the most used knowledge; near the cortex, what is drifting away. Turn it with the mouse.
 - **Flat:** the same thing seen from above, with the core, near and far rings.
@@ -395,6 +395,8 @@ Safety: `ai-defun` accepts only one `defun` with the right name. If the code use
 ![The memory as a 3D brain](https://raw.githubusercontent.com/corbolma/CorbolZ/main/docs/cervello.png)
 
 **The days slider** (*since 0.16.0*), below the drawing, shows where the knowledge will end up if you stop using it today, up to 180 days: the weight halves every 30. **▶** animates it. It is only a forecast: it does not change the memory.
+
+**Topics** (*since 0.16.0*): knowledge about the same thing is on the same side, in both views. The distance from the centre tells how much you use it, the direction what it is about. The embeddings model recognizes the topics, on your PC: if it is missing, `(docs-download)` downloads it (640 MB); without it the map still opens, but does not group. The first time may take a while; after a minute it draws what it has and continues at the next `(brain-map)`. The grouping is automatic and is sometimes wrong.
 
 Blue = answer, orange = function; a larger point is used more. A **click on a point** writes its question and answer in CorbolZ's **Assistant** tab, with its weight and how many times it was used. It is only for reading: the map and these texts do not go to the AI, and CorbolZ does not save the map by itself. To refresh it, run `(brain-map)` again. At most the 4000 nearest pieces of knowledge are drawn.
 

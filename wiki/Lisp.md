@@ -387,7 +387,7 @@ Sicurezza: `ai-defun` accetta solo una `defun` con il nome giusto. Se il codice 
 **Accendere e spegnere:** impostazioni dell'assistente, **Memoria (tutte le app Corbol)**. L'interruttore è uno solo per tutte le app; per ora la memoria la usa il Lisp di CorbolPrompt. Da spenta `know` chiede sempre all'IA e non si cancella niente.
 
 ### La mappa della memoria
-`(brain-map)` apre la memoria in **CorbolZ** (serve la 0.6.0 o più nuova). Non usa l'IA e funziona anche a memoria spenta. Due viste, da scegliere con i pulsanti sopra il disegno:
+`(brain-map)` apre la memoria in **CorbolZ** (serve la 0.6.0 o più nuova). Non manda niente all'IA e funziona anche a memoria spenta. Due viste, da scegliere con i pulsanti sopra il disegno:
 
 - **Cervello 3D:** al centro, nel nucleo giallo, le conoscenze più usate; verso la corteccia quelle che si allontanano. Si gira con il mouse.
 - **Piatta:** la stessa cosa vista dall'alto, con i cerchi di nucleo, vicine e lontane.
@@ -395,6 +395,8 @@ Sicurezza: `ai-defun` accetta solo una `defun` con il nome giusto. Se il codice 
 ![La memoria come cervello in 3D](https://raw.githubusercontent.com/corbolma/CorbolZ/main/docs/cervello.png)
 
 **Il cursore dei giorni** (*dalla 0.16.0*), sotto il disegno, mostra dove finiranno le conoscenze se da oggi non le usi più, fino a 180 giorni: il peso si dimezza ogni 30. **▶** lo anima. È solo una previsione: non cambia la memoria.
+
+**Gli argomenti** (*dalla 0.16.0*): le conoscenze che parlano della stessa cosa stanno dalla stessa parte, in tutte e due le viste. La distanza dal centro dice quanto le usi, la direzione di che cosa parlano. Li riconosce il modello degli embeddings, sul PC: se manca, `(docs-download)` lo scarica (640 MB); senza, la mappa si apre lo stesso ma non raggruppa. La prima volta può metterci un po'; oltre il minuto disegna quello che ha e continua alla `(brain-map)` dopo. Il raggruppamento è automatico e qualche volta sbaglia.
 
 Celeste = risposta, arancione = funzione; un punto più grande è più usato. Un **clic su un punto** scrive domanda e risposta nel riquadro **Assistente** di CorbolZ, con il peso e quante volte è servita. È solo da leggere: la mappa e questi testi non vanno all'IA, e CorbolZ non salva la mappa da solo. Per aggiornarla rilancia `(brain-map)`. Si disegnano al massimo le 4000 conoscenze più vicine.
 

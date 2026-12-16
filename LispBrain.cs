@@ -133,7 +133,9 @@ namespace CorbolPrompt
         public string ReadText(string id)
         {
             string f = FileOf(id);
-            return File.Exists(f) ? File.ReadAllText(f, Encoding.UTF8) : null;
+            string text = null;
+            if (File.Exists(f)) Patient(() => text = File.ReadAllText(f, Encoding.UTF8));
+            return text;
         }
 
         public List<string> Ids()
@@ -172,7 +174,7 @@ namespace CorbolPrompt
             Locked(() =>
             {
                 there = File.Exists(FileOf(id));
-                if (there) File.Delete(FileOf(id));
+                if (there) Patient(() => File.Delete(FileOf(id)));
                 var all = LoadWeights();
                 if (all.Remove(id)) SaveWeights(all);
             });
@@ -198,7 +200,9 @@ namespace CorbolPrompt
             var all = new Dictionary<string, BrainWeight>(StringComparer.OrdinalIgnoreCase);
             if (!File.Exists(WeightsPath)) return all;
             var inv = CultureInfo.InvariantCulture;
-            foreach (var line in File.ReadAllLines(WeightsPath, Encoding.UTF8))
+            string[] lines = null;
+            Patient(() => lines = File.ReadAllLines(WeightsPath, Encoding.UTF8));
+            foreach (var line in lines)
             {
                 var p = line.Split('\t');
                 double w; DateTime t; int n;
@@ -222,8 +226,21 @@ namespace CorbolPrompt
         static void Replace(string path, string text)
         {
             string tmp = path + ".tmp";
-            File.WriteAllText(tmp, text, new UTF8Encoding(false));
-            if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
+            Patient(() => File.WriteAllText(tmp, text, new UTF8Encoding(false)));
+            Patient(() => { if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path); });
+        }
+
+        // Antivirus e copie di sicurezza tengono un file appena scritto per qualche istante: si riprova per circa mezzo secondo
+        public static void Patient(Action a)
+        {
+            for (int i = 0; ; i++)
+            {
+                try { a(); return; }
+                catch (FileNotFoundException) { throw; }
+                catch (IOException) { if (i >= 10) throw; }
+                catch (UnauthorizedAccessException) { if (i >= 10) throw; }
+                Thread.Sleep(50);
+            }
         }
 
         public static void Locked(Action a)
@@ -249,13 +266,19 @@ namespace CorbolPrompt
         public const double MinSame = 0.72;
         const string Instruction = "Instruct: Given a question, retrieve questions that have exactly the same answer\nQuery: ";
 
-        readonly string path, model;
+        // Per la mappa servono le domande dello stesso argomento, non la stessa risposta: con l'istruzione qui sopra la più
+        // simile è spesso di un altro tema (9 su 40 nelle prove del 16/12/2026), con questa di rado (2 su 40). Vettori a parte.
+        const string TopicInstruction = "Instruct: Identify the topic of the question\nQuery: ";
+        public const string AnswerFile = "vectors.bin", TopicFile = "topics.bin";
+
+        readonly string path, model, instruction;
         readonly Func<IList<string>, float[][]> embed;
         readonly Dictionary<string, float[]> byKey = new Dictionary<string, float[]>();
 
-        public BrainVectors(string dir, string model, Func<IList<string>, float[][]> embed)
+        public BrainVectors(string dir, string model, Func<IList<string>, float[][]> embed, string file = AnswerFile)
         {
-            path = Path.Combine(dir, "vectors.bin"); this.model = model; this.embed = embed;
+            path = Path.Combine(dir, file); this.model = model; this.embed = embed;
+            instruction = file == TopicFile ? TopicInstruction : Instruction;
             if (!File.Exists(path)) return;
             try
             {
@@ -290,7 +313,7 @@ namespace CorbolPrompt
             for (int i = 0; i < todo.Count; i += 16)
             {
                 var part = todo.Skip(i).Take(16).ToList();
-                var vs = embed(part.Select(t => Instruction + t).ToList());
+                var vs = embed(part.Select(t => instruction + t).ToList());
                 for (int j = 0; j < part.Count; j++)
                     if (i + j == 0) mine = vs[0]; else byKey[Key(part[j])] = vs[j];
             }
@@ -298,6 +321,14 @@ namespace CorbolPrompt
             return mine;
         }
         public bool Changed;
+
+        public List<string> Missing(IEnumerable<string> norms) { return norms.Where(t => !byKey.ContainsKey(Key(t))).Distinct().ToList(); }
+        public void Add(IList<string> norms)
+        {
+            var vs = embed(norms.Select(t => instruction + t).ToList());
+            for (int j = 0; j < norms.Count; j++) byKey[Key(norms[j])] = vs[j];
+        }
+        public float[] Get(string norm) { float[] v; return byKey.TryGetValue(Key(norm), out v) ? v : null; }
 
         public double Score(float[] mine, string norm)
         {
@@ -328,7 +359,7 @@ namespace CorbolPrompt
                     foreach (var x in kv.Value) w.Write((sbyte)Math.Round(x / scale));
                 }
             }
-            if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
+            BrainStore.Patient(() => { if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path); });
         }
     }
 
@@ -624,6 +655,15 @@ namespace CorbolPrompt
             return fns.FirstOrDefault(k => k.Also.Any(x => BrainSlot.SameTask(x, k.ArgsOf(x), q, out v)));
         }
 
+        // Il modello degli embeddings, sul PC; null se non è scaricato
+        Func<IList<string>, float[][]> BrainEmbedder()
+        {
+            if (DocsEmbedHook != null) return DocsEmbedHook;
+            if (AiHook == null && EmbedServer.ModelReady) return t => EmbedServer.Instance.Embed(t);
+            return null;
+        }
+        string BrainEmbedderName { get { return DocsEmbedHook != null ? "test" : AiCatalog.Embedding.Id; } }
+
         // Le domande simili già imparate (al massimo 3), da far giudicare all'IA. A parità, prima quelle vicine al nucleo.
         List<BrainItem> BrainNear(BrainStore b, List<BrainItem> all, string q)
         {
@@ -636,8 +676,7 @@ namespace CorbolPrompt
                                                                                                   : BrainStore.Marks(BrainStore.Normalize(k.Question)) == marks)).ToList();
             if (may.Count == 0) return none;
 
-            Func<IList<string>, float[][]> embed = DocsEmbedHook;
-            if (embed == null && AiHook == null && EmbedServer.ModelReady) embed = t => EmbedServer.Instance.Embed(t);
+            var embed = BrainEmbedder();
             if (embed == null)
             {
                 if (!brainModelHintShown && AiHook == null)
@@ -653,7 +692,7 @@ namespace CorbolPrompt
             {
                 try
                 {
-                    var v = new BrainVectors(b.Dir, DocsEmbedHook != null ? "test" : AiCatalog.Embedding.Id, embed);
+                    var v = new BrainVectors(b.Dir, BrainEmbedderName, embed);
                     var mine = v.Prepare(norm, may.OrderByDescending(k => b.Find(weights, k.Id).At(now)).SelectMany(k => k.Norms).ToList());
                     if (v.Changed) BrainStore.Locked(() => v.Save(all.SelectMany(k => k.Norms)));
                     found = may.Select(k => new { k, score = k.Norms.Max(x => v.Score(mine, x)), w = b.Find(weights, k.Id).At(now) })
@@ -755,8 +794,9 @@ namespace CorbolPrompt
             if (k == null) gone = b.Delete(BrainStore.Id(BrainStore.Normalize(q)));   // un file rovinato
             else if (alias) BrainDropAlias(b, k, q);
             else gone = b.Delete(k.Id);
-            if (gone && File.Exists(Path.Combine(b.Dir, "vectors.bin")))
-                BrainStore.Locked(() => new BrainVectors(b.Dir, null, null).Save(BrainAll(b).SelectMany(x => x.Norms)));
+            foreach (var file in new[] { BrainVectors.AnswerFile, BrainVectors.TopicFile })
+                if (gone && File.Exists(Path.Combine(b.Dir, file)))
+                    BrainStore.Locked(() => new BrainVectors(b.Dir, null, null, file).Save(BrainAll(b).SelectMany(x => x.Norms)));
             return gone;
         }
 

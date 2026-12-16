@@ -1,7 +1,8 @@
 // (brain-map): la memoria del Lisp disegnata in 3D, da esplorare in CorbolZ.
 // Due viste, con i pulsanti in CorbolZ: un cervello in 3D e una mappa piatta con i cerchi di nucleo, vicine e lontane.
 // Il centro è il nucleo: più una conoscenza pesa, più è vicina. Celeste = risposta, arancione = funzione; il punto è più grande se la si usa di più. Il clic su un punto
-// scrive domanda e risposta nel riquadro dell'assistente di CorbolZ, solo da leggere: l'assistente non le riceve. La direzione dipende solo dalla domanda: una conoscenza resta sempre dalla stessa parte.
+// scrive domanda e risposta nel riquadro dell'assistente di CorbolZ, solo da leggere: l'assistente non le riceve. La direzione è l'argomento: le conoscenze che parlano della stessa cosa stanno dalla stessa parte.
+// Gli argomenti vengono dai vettori delle domande (Qwen3-Embedding, sul PC, in topics.bin); senza il modello la direzione dipende solo dalla domanda.
 // Il cursore dei giorni mostra dove finiscono le conoscenze se non si usano più: si dimezzano ogni 30 giorni.
 // La scena è "private": CorbolZ non la manda al suo assistente né alle altre app, e non la salva da sola.
 // Niente IA e niente token. Si disegna anche a memoria spenta, come (brain).
@@ -13,6 +14,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using Corbol;
 
 namespace CorbolPrompt
@@ -28,6 +30,91 @@ namespace CorbolPrompt
             public bool IsFn;
             public double Weight;
             public int Uses;
+            public string Learned;
+            public float[] Vector;          // l'argomento della domanda, o null
+            public double[] Dir;            // la direzione nel cervello (lunga 1)
+            public double Turn;             // e il giro nella vista piatta
+        }
+
+        // Stesso argomento: somiglianza media con le conoscenze che ci sono già, tolto il centro. Scelta il 16/12/2026 su 60 domande di 12 temi:
+        // più bassa mescola i temi, più alta li spezza. Non è mai precisa: serve a disegnare, non a decidere.
+        public const double SameTopic = 0.28;
+
+        // Quello che i vettori di tutte le domande hanno in comune: la media di altre 60 domande di temi diversi, con Qwen3-Embedding 0.6B
+        // e l'istruzione di topics.bin. Fisso: se venisse dalla memoria, ogni conoscenza nuova sposterebbe le altre. Se cambiano
+        // modello o istruzione va rifatto.
+        const double CenterScale = 0.0007184694;
+        const string Center8 =
+            "+/H1wiIJGRnWCOi6ZPTPe/hSPbsXDt56GAq6QyCuM/zL7OrvJfPyKxX0BQMPvSEYE+zg5P/n7ugS+STx3nuyJAAzD+Gd3wXi9QUEFAzHJu8HVA4T4Csw8QAB7DrG7hTpC/Hp++D8+h/wU53g/uEQHvEm/v3N7/cJ" +
+            "Ef3p9xYfzu4w0ur+9sAhAf0bNfn4+uvbFw4A/xc7DAPw9ucQ9vgLEQ8R/O7uGfzkAuL2JQ/gFdPm8fPjHwXq+PzwAAnW6f3g6/Ha3jjhDPbwDPQl6v0lCuzVIBbqKPcU5xYGGTkZBxz43Sn8JgsC7w0NR+kDYiXa" +
+            "+Aj8AsYj+QDTBSeo2h4mE/z96BYK0+EDGhLpENP+1jD16xEXC/cjPdTv/eEBLhQfEgMD/uD79fTxYeb/C/Lp+PvyLNv3uVcl/foR4wFH8/QLEtve9/4kCf/04ehD/Ps6ORA/MhcT6OjQ+vUYHBfs9PrquAgYKur6" +
+            "AusR+c0g7NA6/IHcCh1BFiT/DAUZGPga+PsM+gEFFfMg7yYXsv/h/REPsRQI7e/1/w5L9+Dt7vQk6wgf2xvP2+D0zOfncAP23CDm7y4HAvj6Nfq1A+v18AvvLfwOJ9rjBQ8OGuEsAeH2+wX+FgURIPr6HRLp7fMP" +
+            "4+ozwTzsIvjC7/8X+tUL8vLiog34B/AKDBb/ERgD/9/ZDvD2HhP3KBIjOecEUBztAysKGAMc9hMm+CIR7+rP7Bry5w71GO7rYM8M4hn/SvPx/Q0AABUADTf8PeIFAhO8AzEG0RD24gbgDAYoLPQQ4gYgP/zJ6Bfy" +
+            "ARwR/usl4f/nAPIf4xID3O8u56kP+QZBGB/+5ugS5Bvn/RP87RAz+efoDvcTOtwKMdhTChwY+SHjHDbD+NTqz9HPLCso+//j8wAB1ND47dP07/3aEtnEDyXw2OAP4eUT+O7B5fvmzi4i7rHl6fsCBBPzEe7uAuXz" +
+            "HRVHKwH5LCYZ9SvcFuvx+DYQ/gcW9+/o7BL56TcbNfP2QeT59CoUJuUS/Cg69he+4voQAvM/HPEV9f7pGf0S2/IfBfYMNvoD8yHhJ+kr9REFSe76Jg7sJ+HVIUb1CfsbBiraAgD8RyXs/yoFzv0H90IGLRT45hoj" +
+            "AuoBGu8XEPsbAhk0B/7rF/YM4Bj+9d0GDy30Me/0AfYLL9oUARMZI/QBDtvwDCbD5uEM5hoNlQAMEfrhGugQ3uruHvoJGegf7tUEANP2CN0mCQsK9O0HAusUBvkKPvHmJM8P+R77FQgD5BjzCQHzARcmDN3lBf0e" +
+            "/+oqI0QM9iYa7e8Q+goOCtEN6/Hm/BUVCgnoMATJJBQGCQfw7OoRExLiESTyIgYG+g8Q/Qf04P7s+/f3ARrq9Q==";
+
+        public static float[] Centered(float[] v)
+        {
+            var c = Convert.FromBase64String(Center8);
+            if (v == null || v.Length != c.Length) return v;
+            return DocIndex.Normalize(v.Select((x, j) => (float)(x - (sbyte)c[j] * CenterScale)).ToArray());
+        }
+
+        sealed class Topic { public double[] Sum, Dir; public double Turn; public int Count; }
+
+        // Dalla più vecchia alla più nuova: ognuna entra nell'argomento più simile o ne apre uno. Così una conoscenza nuova si mette
+        // accanto alle altre senza spostarle. Restituisce quanti argomenti ci sono.
+        public static int Place(List<Point> points)
+        {
+            var topics = new List<Topic>();
+            foreach (var p in points.OrderBy(p => p.Learned ?? "", StringComparer.Ordinal).ThenBy(p => p.Id, StringComparer.Ordinal))
+            {
+                p.Dir = Direction(p.Id);
+                p.Turn = Math.Atan2(p.Dir[1], p.Dir[0]);
+                if (p.Vector == null) continue;
+                Topic best = null;
+                double top = SameTopic;
+                foreach (var t in topics)
+                {
+                    if (t.Sum.Length != p.Vector.Length) continue;
+                    double s = 0;
+                    for (int j = 0; j < t.Sum.Length; j++) s += t.Sum[j] * p.Vector[j];
+                    s /= t.Count;
+                    if (s >= top) { top = s; best = t; }
+                }
+                if (best == null)
+                {
+                    // un argomento nuovo: fra 24 direzioni fisse, la più lontana dagli argomenti che ci sono
+                    var dirs = Enumerable.Range(0, 24).Select(i => i == 0 ? p.Dir : Direction(p.Id + "#" + i)).ToList();
+                    best = new Topic
+                    {
+                        Sum = new double[p.Vector.Length],
+                        Dir = dirs.OrderBy(d => topics.Select(t => d[0] * t.Dir[0] + d[1] * t.Dir[1] + d[2] * t.Dir[2]).DefaultIfEmpty(-1).Max()).First(),
+                        Turn = dirs.Select(d => Math.Atan2(d[1], d[0])).OrderBy(a => topics.Select(t => Math.Cos(a - t.Turn)).DefaultIfEmpty(-1).Max()).First()
+                    };
+                    topics.Add(best);
+                }
+                // attorno al centro dell'argomento, a spirale: chi arriva dopo non sposta chi c'è
+                p.Dir = Around(best.Dir, Math.Min(0.9, 0.13 * Math.Sqrt(best.Count)), best.Count * 2.399963);
+                p.Turn = best.Turn + (best.Count % 2 == 0 ? 1 : -1) * Math.Min(0.8, 0.1 * Math.Sqrt(best.Count));
+                for (int j = 0; j < best.Sum.Length; j++) best.Sum[j] += p.Vector[j];
+                best.Count++;
+            }
+            return topics.Count;
+        }
+
+        // La direzione a un certo angolo da d, girando attorno a d
+        static double[] Around(double[] d, double angle, double turn)
+        {
+            var h = Math.Abs(d[2]) < 0.9 ? new double[] { 0, 0, 1 } : new double[] { 1, 0, 0 };
+            Func<double[], double[], double[]> cross = (a, b) => new[] { a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] };
+            var u = cross(d, h);
+            double len = Math.Sqrt(u.Sum(x => x * x));
+            u = u.Select(x => x / len).ToArray();
+            var v = cross(d, u);
+            return Enumerable.Range(0, 3).Select(i => d[i] * Math.Cos(angle) + Math.Sin(angle) * (u[i] * Math.Cos(turn) + v[i] * Math.Sin(turn))).ToArray();
         }
 
         // Distanza dal centro: 0,15-1 nel nucleo, 1-2 fra le vicine, 2-3 fra le lontane (3 non si raggiunge mai).
@@ -95,10 +182,8 @@ namespace CorbolPrompt
         }
 
         // Nella vista piatta conta solo il giro
-        public static double[] OnPlane(string id, double radius)
+        public static double[] OnPlane(double a, double radius)
         {
-            var d = Direction(id);
-            double a = Math.Atan2(d[1], d[0]);
             return new[] { radius * Math.Cos(a), radius * Math.Sin(a), 0 };
         }
 
@@ -111,6 +196,7 @@ namespace CorbolPrompt
         {
             var inv = CultureInfo.InvariantCulture;
             var all = points.OrderByDescending(p => p.Weight).ThenBy(p => p.Id, StringComparer.Ordinal).Take(MaxPoints).ToList();
+            bool grouped = Place(all) > 0;
             string[] names = { L.T("nucleo", "core"), L.T("vicine", "near"), L.T("lontane", "far") }, colors = { "#FFD84A", "#7CDB5A", "#8090B0" };
 
             // domanda, risposta e nota di ogni punto, una volta sola per le due viste
@@ -143,7 +229,7 @@ namespace CorbolPrompt
             };
 
             // prima le parti piene, poi le trasparenti da dentro a fuori
-            var brain = dots(p => InBrain(Direction(p.Id), 1), MaxLabels / 2);
+            var brain = dots(p => InBrain(p.Dir, 1), MaxLabels / 2);
             brain.Add(Shell(L.T("tronco", "brainstem"), "(0.42-0.14*v)*cos(u)", "-0.75-0.45*v+(0.4-0.12*v)*sin(u)", "-1.2-1.75*v", 41, 21, 1, "#D9AE94", 1));
             brain.Add(Shell(L.T("cervelletto", "cerebellum"), "1.35*" + X + "*(1-0.12*exp(-(" + X + "/0.12)^2))*" + Grooves, "-1.75+0.85*" + Y + "*" + Grooves, "-1.72+0.62*" + Z + "*" + Grooves, 61, 121, "pi", "#C98080", 1));
             Func<double, string> n = v => v.ToString("0.####", inv);
@@ -153,7 +239,7 @@ namespace CorbolPrompt
             // i nomi dei cerchi per primi: se due scritte si coprono resta la prima
             var flat = new List<object>();
             for (int i = 0; i < 3; i++) flat.Add(D("type", "text", "at", new object[] { 0, i + 0.9, 0 }, "text", names[i], "color", colors[i]));
-            flat.AddRange(dots(p => OnPlane(p.Id, 1), MaxLabels));
+            flat.AddRange(dots(p => OnPlane(p.Turn, 1), MaxLabels));
             for (int i = 2; i >= 0; i--)
             {
                 string r = (i + 1).ToString(inv);
@@ -164,6 +250,7 @@ namespace CorbolPrompt
             Func<object> axis = () => D("label", "", "range", new object[] { -Side, Side }, "length", 100);
             string legend = L.T("Celeste: risposte; arancione: funzioni. Un clic su un punto scrive domanda e risposta nella scheda Assistente. Il cursore sotto mostra dove finiranno se non le usi più.",
                                 "Blue: answers; orange: functions. Click a point to write its question and answer in the Assistant tab. The slider below shows where they will end up if you stop using them.");
+            if (grouped) legend = L.T("Dalla stessa parte stanno quelle sullo stesso argomento.", "Knowledge on the same topic is on the same side.") + " " + legend;
             return AiJson.Json.Serialize(D("title", title, "private", true, "frame", false, "axes", D("x", axis(), "y", axis(), "z", axis()), "show", 0,
                 "params", new object[] { D("name", Days, "label", L.T("Giorni senza usarle", "Days without using them"), "min", 0, "max", MaxDays, "step", 1, "value", 0) }, "cards", cards,
                 "views", new object[]
@@ -183,6 +270,63 @@ namespace CorbolPrompt
 
     partial class Interp
     {
+        bool brainMapHintShown;
+
+        // Il vettore dell'argomento di ogni domanda. Quelli che mancano si calcolano sul PC, al massimo per un minuto: gli altri la
+        // volta dopo. Su un altro thread, così Ctrl+C funziona. Se qualcosa non va la mappa si apre lo stesso, senza argomenti.
+        void BrainTopics(List<BrainMap.Point> points)
+        {
+            var embed = BrainEmbedder();
+            if (embed == null)
+            {
+                if (!brainMapHintShown && AiHook == null)
+                    BrainNote(L.T("senza il modello degli embeddings la mappa non raggruppa per argomento: (docs-download) lo scarica, 640 MB", "without the embeddings model the map does not group by topic: (docs-download) downloads it, 640 MB"));
+                brainMapHintShown = true;
+                return;
+            }
+            string dir = Brain().Dir, name = BrainEmbedderName;
+            var norms = points.OrderByDescending(p => p.Weight).Take(BrainMap.MaxPoints).Select(p => BrainStore.Normalize(p.Question)).ToList();
+            var alive = points.Select(p => BrainStore.Normalize(p.Question)).ToList();
+            var v = new BrainVectors(dir, name, embed, BrainVectors.TopicFile);
+            var todo = v.Missing(norms);
+            int done = 0;
+            if (todo.Count > 0)
+            {
+                if (todo.Count > 16) BrainNote(L.F("cerco gli argomenti di {0} domande, sul PC...", "finding the topics of {0} questions, on this PC...", todo.Count));
+                bool stop = false;
+                object gate = new object();
+                var ready = new List<KeyValuePair<string, float[]>>();
+                var th = new Thread(() =>
+                {
+                    try
+                    {
+                        var mine = new BrainVectors(dir, name, embed, BrainVectors.TopicFile);
+                        for (int i = 0; i < todo.Count && !stop; i += 16)
+                        {
+                            var part = todo.Skip(i).Take(16).ToList();
+                            mine.Add(part);
+                            lock (gate) ready.AddRange(part.Select(t => new KeyValuePair<string, float[]>(t, mine.Get(t))));
+                        }
+                        if (ready.Count > 0) BrainStore.Locked(() => mine.Save(alive));
+                    }
+                    catch (Exception) { }   // motore non partito, disco: si disegna con quello che c'è
+                }) { IsBackground = true };
+                th.Start();
+                for (int i = 0; i < 600 && !th.Join(100); i++)
+                    if (Interrupt) { stop = true; throw new LispInterrupted(); }
+                stop = true;
+                th.Join(5000);      // il tempo di finire il gruppo in corso e di salvare
+                var got = new Dictionary<string, float[]>();
+                lock (gate) foreach (var kv in ready) got[kv.Key] = kv.Value;
+                done = got.Count;
+                foreach (var p in points) got.TryGetValue(BrainStore.Normalize(p.Question), out p.Vector);
+            }
+            foreach (var p in points) if (p.Vector == null) p.Vector = v.Get(BrainStore.Normalize(p.Question));
+            if (name == AiCatalog.Embedding.Id) foreach (var p in points) p.Vector = BrainMap.Centered(p.Vector);
+            if (done < todo.Count)
+                BrainNote(L.F("{0} domande sono ancora senza argomento: rilancia (brain-map) per continuare", "{0} questions still have no topic: run (brain-map) again to continue", todo.Count - done));
+        }
+
         void BrainMapBuiltins()
         {
             Def("brain-map", 0, 0, a =>
@@ -197,7 +341,7 @@ namespace CorbolPrompt
                         var w = b.Find(weights, k.Id);
                         points.Add(new BrainMap.Point
                         {
-                            Id = k.Id, IsFn = k.IsFn, Weight = w.At(b.Now()), Uses = w.Uses, Question = k.Question,
+                            Id = k.Id, IsFn = k.IsFn, Learned = k.Learned, Weight = w.At(b.Now()), Uses = w.Uses, Question = k.Question,
                             Answer = k.IsFn ? k.Code : Printer.Print(k.Answer, false),
                             Note = L.F("peso oggi {0:0.00}, usata {1} volte", "weight today {0:0.00}, used {1} times", w.At(b.Now()), w.Uses) +
                                    (BrainExpired(k, b.Now()) ? ", " + L.T("scaduta", "expired") : "") + " · " +
@@ -210,6 +354,7 @@ namespace CorbolPrompt
                     BrainNote(L.T("la memoria è vuota: non c'è niente da disegnare", "the memory is empty: nothing to draw"));
                     return null;
                 }
+                BrainIo("brain-map", () => BrainTopics(points));
                 string title = L.T("Memoria del Lisp", "Lisp memory");
                 try { CallApp("CorbolZ", "scene", new List<string> { title, BrainMap.Scene(title, points) }); }
                 catch (LispError e)

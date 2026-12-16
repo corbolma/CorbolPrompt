@@ -1206,6 +1206,27 @@ namespace CorbolPrompt
                 var radii = Enumerable.Range(0, 400).Select(i => BrainMap.Radius(16 * Math.Pow(0.9, i))).ToList();
                 CheckValue("mappa: si allontana sempre, mai fuori", radii.Zip(radii.Skip(1), (x, y) => y >= x).All(x => x) && radii.All(r => r > 0 && r < 3) && BrainMap.Radius(0) < 3, true);
                 CheckValue("mappa: direzione fissa, lunga 1", BrainMap.Direction("abc").SequenceEqual(BrainMap.Direction("abc")) && Math.Abs(BrainMap.Direction("x").Sum(v => v * v) - 1) < 1e-9, true);
+                // un file tenuto per un attimo da un altro programma (antivirus) non fa fallire il comando
+                var held = new FileStream(Path.Combine(brainDir, "weights.txt"), FileMode.Open, FileAccess.Read, FileShare.None);
+                System.Threading.ThreadPool.QueueUserWorkItem(_ => { System.Threading.Thread.Sleep(150); held.Dispose(); });
+                Check("(learn \"Domanda occupata\" 1)", "1");
+                Check("(forget \"Domanda occupata\")", "t");
+                // gli argomenti: vicini fra loro, lontani dagli altri; una conoscenza nuova non sposta le altre
+                Func<int, string, float[], BrainMap.Point> topic = (i, day, vec) => new BrainMap.Point { Id = "t" + i, Learned = day, Vector = vec };
+                Func<int, float[]> axisOf = k => new[] { k == 0 ? 1f : 0f, k == 1 ? 1f : 0f, k == 2 ? 1f : 0f };
+                var placed = Enumerable.Range(0, 30).Select(i => topic(i, "2026-12-0" + (1 + i % 9), axisOf(i % 3))).ToList();
+                CheckValue("mappa: tre argomenti", BrainMap.Place(placed), 3);
+                Func<BrainMap.Point, BrainMap.Point, double> along = (x, y) => x.Dir.Zip(y.Dir, (g, h) => g * h).Sum();
+                Func<int, double> home = i => Enumerable.Range(0, 30).Where(j => j != i && j % 3 == i % 3).Max(j => along(placed[i], placed[j]));
+                Func<int, double> away = i => Enumerable.Range(0, 30).Where(j => j % 3 != i % 3).Max(j => along(placed[i], placed[j]));
+                CheckValue("mappa: la più vicina è dello stesso argomento", Enumerable.Range(0, 30).All(i => home(i) > away(i)), true);
+                CheckValue("mappa: direzioni lunghe 1", placed.All(p => Math.Abs(p.Dir.Sum(x => x * x) - 1) < 1e-9), true);
+                var before = placed.Select(p => p.Dir.Concat(new[] { p.Turn }).ToArray()).ToList();
+                placed.Add(topic(99, "2026-12-16", axisOf(1)));
+                placed.Add(topic(98, "2026-12-16", null));
+                BrainMap.Place(placed);
+                CheckValue("mappa: una nuova non sposta le altre", before.Zip(placed, (x, p) => x.SequenceEqual(p.Dir.Concat(new[] { p.Turn }))).All(x => x), true);
+                CheckValue("mappa: senza vettore, direzione della domanda", placed[31].Dir.SequenceEqual(BrainMap.Direction("t98")), true);
                 string sent = null, where = null;
                 it.LinkHook = (app, verb, args) => { where = app + " " + verb + " " + args.Count; sent = args[1]; return "ok"; };
                 Run("(learn \"Domanda {strana} \\\"con virgolette\\\"\" \"risposta segreta\")");
@@ -1213,6 +1234,23 @@ namespace CorbolPrompt
                 Check("(brain-map)", "t");
                 CheckValue("mappa: comando", where, "CorbolZ scene 2");
                 CheckValue("mappa: niente IA", requests.Count, 0);
+                CheckValue("mappa: vettori degli argomenti salvati", File.Exists(Path.Combine(brainDir, "topics.bin")), true);
+                CheckValue("mappa: la legenda dice gli argomenti", sent.Contains("same topic"), true);
+                var realEmbed = it.DocsEmbedHook;
+                it.DocsEmbedHook = ts => { throw new Exception("già calcolati"); };
+                string first1 = sent;
+                term.Clear();
+                Check("(brain-map)", "t");
+                CheckValue("mappa: la seconda volta non ricalcola, stessi posti", sent == first1 && !term.ToString().Contains("no topic"), true);
+                Run("(learn \"Domanda nuova\" 1)");
+                Check("(brain-map)", "t");
+                CheckValue("mappa: motore guasto, si apre lo stesso", term.ToString().Contains("1 questions still have no topic"), true);
+                Run("(forget \"Domanda nuova\")");
+                it.DocsEmbedHook = null;
+                Check("(brain-map)", "t");
+                CheckValue("mappa: senza modello, niente argomenti", sent.Contains("same topic"), false);
+                it.DocsEmbedHook = realEmbed;
+                Check("(brain-map)", "t");
                 var scene = AiJson.Parse(sent);
                 CheckValue("mappa: scena privata", AiJson.Get(scene, "private"), true);
                 var views = ((System.Collections.IList)AiJson.Get(scene, "views")).Cast<object>().ToList();
@@ -1228,7 +1266,7 @@ namespace CorbolPrompt
                 CheckValue("mappa: i punti seguono i giorni", views.All(v => ((System.Collections.IList)AiJson.Get(v, "objects")).Cast<object>().Where(o => AiJson.Str(o, "type") == "points").All(o => AiJson.Str(o, "x").Contains("giorni"))), true);
                 var inside = Enumerable.Range(0, 500).Select(i => BrainMap.InBrain(BrainMap.Direction("k" + i), 2.999)).ToList();
                 CheckValue("mappa: dentro il cervello", inside.All(p => Math.Pow(p[0] / 2.25, 2) + Math.Pow(p[1] / 2.95, 2) + Math.Pow(p[2] / 2.25, 2) < 0.85), true);
-                var plane = BrainMap.OnPlane("abc", 2);
+                var plane = BrainMap.OnPlane(1.2, 2);
                 CheckValue("mappa: piatta, stessa distanza", Math.Abs(Math.Sqrt(plane[0] * plane[0] + plane[1] * plane[1]) - 2) < 1e-9 && plane[2] == 0, true);
                 var cards = ((System.Collections.IList)AiJson.Get(scene, "cards")).Cast<System.Collections.IList>().ToList();
                 foreach (var v in views)
