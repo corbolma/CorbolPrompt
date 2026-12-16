@@ -52,5 +52,8 @@ The tabs of the main window closed last come back. Windows opened with **Open in
 ### How do I use Lisp for automation?
 See the [[Lisp guide|Lisp-guide]]: `sh`, `pwsh` and `run` run commands, `ls`, `read-file`, `write-file` work with files. Put the functions you always use in `%APPDATA%\CorbolPrompt\init.lisp`.
 
+### How do I spend fewer tokens on questions I repeat?
+In the Lisp tab use `(know "question")` instead of `(ask "question")`: the first time the AI answers, then the PC does. It also works for calculations with different values. See [[The memory|Lisp-guide#the-memory]].
+
 ### Where are settings, favorites and history?
 In `%APPDATA%\CorbolPrompt`; see the [[User guide|User-guide#where-the-files-are]]. The **⋯ → About CorbolPrompt** menu has a link to the folder.

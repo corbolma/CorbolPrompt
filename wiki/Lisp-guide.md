@@ -318,6 +318,7 @@ These functions use the service chosen in **⋯ → Assistant settings** (Claude
 | `(ai-scrape url "what")` | *since 0.11.0:* the model looks at the page (text, tables, hidden data, data sources), writes the code that takes what you ask, Lisp tries it and, if it gives no rows or signals an error, sends the problem back (up to 3 times). The result is the rows; the code is shown and stays in `(ai-source 'ai-scrape)`. In WebLince it is the `extract` command |
 | `(ai-source 'name)` | the text of the function written by `ai-defun`, to save it: `(append-file (concatenate 'string (getenv "APPDATA") "/CorbolPrompt/init.lisp") (ai-source 'name))` |
 | `(why)` | explains the last REPL error and suggests the fix |
+| `(know "question")` | *since 0.15.0:* like `ask`, but it learns: next time the PC answers, without AI. See [The memory](#the-memory) |
 
 ```lisp
 λ> (ask-data "The 3 largest cities in Italy" :fields '(:city :population))
@@ -346,6 +347,42 @@ The code of `ai-scrape` runs at once, but in a **fence**: a new Lisp, without yo
 
 Safety: `ai-defun` accepts only one `defun` with the right name. If the code uses system functions (`sh`, `pwsh`, `run`, `ps`, files, `eval`…), it defines it but does **not** try it on the examples, and says so: read it before using it. AI answers can be wrong, even when they sound sure.
 
+## The memory
+*Since 0.15.0.* A small brain on the PC: what the AI has already answered is not asked again. It saves tokens and the answer is immediate.
+
+| | |
+|---|---|
+| `(know "question")` | looks in the memory; if it is not there, asks the AI and learns. A grey line says where the answer comes from |
+| `(know "question" :days 7)` | what it learns lasts 7 days: for answers that change over time |
+| `(know "question" :fresh t)` | asks the AI anyway and updates the memory |
+| `(learn "question" answer)` | teaches or corrects an answer: text, numbers or lists (also with `:days`) |
+| `(forget "question")` | forgets it; if it was only another way of asking the same thing, removes just that |
+| `(brain)`, `(brain :all t)` | the pieces of knowledge, from the nearest to the farthest, and the tokens saved (estimate); with `:all t` also dates, other wordings and files |
+
+```lisp
+λ> (know "What is 22% VAT on 100 euros?")
+; asked the AI and learned the function (vat rate amount): it works for other values too
+22
+λ> (know "What is 10% VAT on 250 euros?")
+; computed on this PC with the function (vat rate amount) from memory
+25
+```
+
+**Near and far.** Each piece of knowledge is a small file with a weight: each use adds 1, without uses it halves every 30 days. The weight gives the ring: `:core`, `:near`, `:far`. A far one is never deleted by itself, and if it becomes useful again it moves closer.
+
+**When two questions are the same**
+- Same important words in the same order: the PC answers.
+- Only similar: the AI is asked in a single request, with the closest questions already known. If one is the same, the saved answer is used and the new wording is learned. Finding similar ones needs the model of `(docs-download)`; without it this step is skipped.
+- Different numbers or negations: they are different questions.
+
+**Calculations become functions.** If the answer is a calculation on numbers or quoted text written in the question, the AI writes a function. It is learned only if it passes the examples and agrees with the first answer. Then the same question with other values is computed on the PC. The first time costs at least one more request. The AI writes the examples itself: check the result of important calculations. `1.000` may mean a thousand or one: write `1000` or `1,000.00`.
+
+**What it does not learn:** passwords and keys it recognizes, answers the AI is not sure of, questions about today, prices and news (unless you add `:days`). `know` does not search the internet.
+
+**Safety.** The answers stay in clear text in `%LOCALAPPDATA%\Corbol\brain`, one `.lisp` file each: they may contain personal data. Functions run in a closed Lisp, without files, network, programs, date or time, for 5 seconds at most. The agent can read the memory (the `memory` tool) but not write to it.
+
+**Turning it on and off:** assistant settings, **Memory (all Corbol apps)**. There is one switch for all the apps; for now the memory is used by CorbolPrompt's Lisp. When off, `know` always asks the AI and nothing is deleted.
+
 ## The agent and documents
 *Since 0.12.0.* Lisp is the brain: the model chooses the tools, Lisp runs them, and a **guard** made of code (not of instructions to the AI) decides what can be done without asking.
 
@@ -360,7 +397,7 @@ Safety: `ai-defun` accepts only one `defun` with the right name. If the code use
 | `(corbol :ip :scan)`, `(corbol-apps)` | a command to another Corbol app (a table comes back as rows) and the list of apps |
 | `(ai-anon "text")` | the text as it would leave for an online service, with personal data as placeholders |
 
-Ready-made tools: `web-search`, `web-text`, `web-ask`, `read-file`, `list-files`, `processes`, `docs-search`, `docs-ask`, `file-search` (CorbolFile's search by meaning), `ip-status`, `ip-scan` (CorbolIp), `corbol-command` (a command to the other apps).
+Ready-made tools: `web-search`, `web-text`, `web-ask`, `read-file`, `list-files`, `processes`, `docs-search`, `docs-ask`, `file-search` (CorbolFile's search by meaning), `ip-status`, `ip-scan` (CorbolIp), `corbol-command` (a command to the other apps), `memory` (since 0.15.0: reads [the memory](#the-memory)).
 
 ```lisp
 λ> (ask "How much is my rent?" :docs "C:/Users/me/Documents/Home")
@@ -409,6 +446,6 @@ If you create `%APPDATA%\CorbolPrompt\init.lisp`, it is loaded when each Lisp ta
 
 ## Differences from Common Lisp
 Not available: CLOS (`defclass`, `defmethod`), packages, the condition system with restarts, multiple values (`values` returns the first one; `multiple-value-bind` binds only the first), ratios and complex numbers, reader macros, `tagbody`/`go`.
-Added on top of Common Lisp: data from the shell (`ps`, `->>`, `{…}`, `#fn(…)`, keywords as functions, JSON), AI (`ask`, `ask-data`, `ai-defun`, `why`, `agent`, `deftool`, `:docs`), charts (`bar`, `hist`, `sparkline`), Windows functions (clipboard, `notify`, `http-get`, `watch`, `choose-file`…), `#t`/`#f`, and `[ ]` as a synonym of `( )`.
+Added on top of Common Lisp: data from the shell (`ps`, `->>`, `{…}`, `#fn(…)`, keywords as functions, JSON), AI (`ask`, `ask-data`, `ai-defun`, `why`, `know`, `agent`, `deftool`, `:docs`), charts (`bar`, `hist`, `sparkline`), Windows functions (clipboard, `notify`, `http-get`, `watch`, `choose-file`…), `#t`/`#f`, and `[ ]` as a synonym of `( )`.
 
 The assistant knows exactly this dialect: ask it to write or explain Lisp code; the blocks it suggests run with a click in the Lisp tab.

@@ -2,7 +2,7 @@
 //   (know "domanda" :days 30 :fresh t)     la risposta dalla memoria; se non c'è la chiede all'IA e la impara
 //   (learn "domanda" risposta :days 30)     insegna una risposta (testo o dati semplici), o corregge quella che c'è
 //   (forget "domanda")                      la dimentica: cancella il suo file
-//   (brain)                                 le conoscenze, dalla più vicina al nucleo alla più lontana
+//   (brain), (brain :all t)                 le conoscenze, dalla più vicina al nucleo alla più lontana, e i token risparmiati
 // La stessa domanda si riconosce senza IA se ha le stesse parole importanti nello stesso ordine. Se è solo simile (vettori
 // di Qwen3-Embedding, sul PC) si decide con l'IA, nella stessa chiamata che darebbe la risposta: se risponde [=1] vale la
 // risposta salvata e il nuovo modo di dirla si aggiunge al file (:also). La somiglianza da sola non basta: misurata, «da
@@ -37,6 +37,7 @@ namespace CorbolPrompt
         public double Weight;       // al momento dell'ultimo uso
         public DateTime Last;       // UTC
         public int Uses;
+        public long Saved;          // token non spesi grazie a questa conoscenza (stima)
 
         public double At(DateTime now)
         {
@@ -152,14 +153,14 @@ namespace CorbolPrompt
             });
         }
 
-        public void Touch(string id)
+        public void Touch(string id, long saved)
         {
             Locked(() =>
             {
                 var all = LoadWeights();
                 var now = Now();
                 var w = Find(all, id);
-                all[id] = new BrainWeight { Weight = Math.Min(BrainWeight.Max, w.At(now) + 1), Last = now, Uses = w.Uses + 1 };
+                all[id] = new BrainWeight { Weight = Math.Min(BrainWeight.Max, w.At(now) + 1), Last = now, Uses = w.Uses + 1, Saved = w.Saved + saved };
                 SaveWeights(all);
             });
         }
@@ -203,7 +204,9 @@ namespace CorbolPrompt
                 double w; DateTime t; int n;
                 if (p.Length < 4 || !double.TryParse(p[1], NumberStyles.Float, inv, out w) || double.IsNaN(w) || !int.TryParse(p[3], out n)
                     || !DateTime.TryParse(p[2], inv, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t)) continue;
-                all[p[0]] = new BrainWeight { Weight = Math.Max(0, Math.Min(BrainWeight.Max, w)), Last = t, Uses = n };
+                long saved;
+                if (p.Length < 5 || !long.TryParse(p[4], out saved)) saved = 0;
+                all[p[0]] = new BrainWeight { Weight = Math.Max(0, Math.Min(BrainWeight.Max, w)), Last = t, Uses = n, Saved = saved };
             }
             return all;
         }
@@ -212,7 +215,7 @@ namespace CorbolPrompt
         {
             var inv = CultureInfo.InvariantCulture;
             Replace(WeightsPath, string.Concat(all.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv =>
-                kv.Key + "\t" + kv.Value.Weight.ToString("0.####", inv) + "\t" + kv.Value.Last.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", inv) + "\t" + kv.Value.Uses.ToString(inv) + "\n")));
+                kv.Key + "\t" + kv.Value.Weight.ToString("0.####", inv) + "\t" + kv.Value.Last.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", inv) + "\t" + kv.Value.Uses.ToString(inv) + "\t" + kv.Value.Saved.ToString(inv) + "\n")));
         }
 
         // Mai un file scritto a metà: prima uno provvisorio, poi lo scambio
@@ -378,8 +381,12 @@ namespace CorbolPrompt
                 return gone ? (object)true : null;
             });
 
-            Def("brain", 0, 0, a =>
+            // senza :all le colonne che servono a leggerla; con :all t anche date, altri modi di dirla e file
+            Def("brain", 0, 2, a =>
             {
+                bool full = KeyArg(a, 0, ":all", null) != null;
+                int fns = 0, uses = 0, core = 0, closeBy = 0;
+                long saved = 0;
                 var rows = new List<KeyValuePair<double, object>>();
                 BrainIo("brain", () =>
                 {
@@ -391,14 +398,27 @@ namespace CorbolPrompt
                         if (k == null) continue;   // file rovinato o altro
                         var w = b.Find(weights, id);
                         double now = w.At(b.Now());
-                        rows.Add(new KeyValuePair<double, object>(now, ToList(new List<object>
+                        if (k.IsFn) fns++;
+                        uses += w.Uses; saved += w.Saved;
+                        string ring = BrainWeight.Ring(now);
+                        if (ring == ":core") core++; else if (ring == ":near") closeBy++;
+                        var row = new List<object>
                         {
-                            Intern(":question"), k.Question, Intern(":function"), k.Signature, Intern(":ring"), Intern(BrainWeight.Ring(now)), Intern(":weight"), Math.Round(now, 2),
-                            Intern(":uses"), (long)w.Uses, Intern(":last"), w.Last.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                            Intern(":expires"), k.Expires, Intern(":also"), ToList(k.Also.Cast<object>().ToList(), null), Intern(":file"), b.FileOf(id)
-                        }, null)));
+                            Intern(":question"), k.Question, Intern(":function"), k.Signature, Intern(":ring"), Intern(ring), Intern(":weight"), Math.Round(now, 2),
+                            Intern(":uses"), (long)w.Uses, Intern(":saved"), w.Saved
+                        };
+                        if (full) row.AddRange(new object[]
+                        {
+                            Intern(":last"), w.Last.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Intern(":expires"), k.Expires,
+                            Intern(":also"), ToList(k.Also.Cast<object>().ToList(), null), Intern(":file"), b.FileOf(id)
+                        });
+                        rows.Add(new KeyValuePair<double, object>(now, ToList(row, null)));
                     }
                 });
+                if (rows.Count > 0)
+                    BrainNote(L.F("{0} conoscenze ({1} funzioni): {2} nel nucleo, {3} vicine, {4} lontane; usate {5} volte, circa {6} token risparmiati (stima)",
+                                  "{0} pieces of knowledge ({1} functions): {2} in the core, {3} near, {4} far; used {5} times, about {6} tokens saved (estimate)",
+                                  rows.Count, fns, core, closeBy, rows.Count - core - closeBy, uses, saved) + (BrainOn ? "" : " · " + L.T("la memoria è spenta", "the memory is off")));
                 return ToList(rows.OrderByDescending(r => r.Key).Select(r => r.Value).ToList(), null);
             });
         }
@@ -672,7 +692,8 @@ namespace CorbolPrompt
                     BrainSave(b, fresh);
                     added = true;
                 }
-                b.Touch(k.Id);
+                // con un modo nuovo di dirla la richiesta all'IA è partita lo stesso: niente risparmio
+                b.Touch(k.Id, said != null ? 0 : BrainTokens(k.Question, k.IsFn ? computed : fresh.Answer));
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
@@ -686,6 +707,47 @@ namespace CorbolPrompt
                         : ring == ":far" ? L.T("dalla memoria (lontana: si riavvicina)", "from memory (far: it moves closer)")
                         : L.T("dalla memoria (vicina)", "from memory (near)"));
             return k.IsFn ? computed : fresh.Answer;
+        }
+
+        // I token di una richiesta evitata: istruzioni, domanda e risposta, circa 4 caratteri l'uno. Stima prudente: non conta
+        // quello che il servizio aggiunge di suo, né ciò che è costato imparare
+        static long BrainTokens(string q, object answer) { return (600 + q.Length + Printer.Print(answer, false).Length) / 4; }
+
+        // Per i test: lo strumento come lo chiama l'agente
+        public string MemoryTool(string q) { return lispTools.First(x => x.Tool.Def.Name == "memory").Tool.Run(new Dictionary<string, object> { { "question", q } }); }
+
+        // Per l'agente: solo lettura. Chi legge pagine e file non fidati non deve poter insegnare niente. A un servizio in rete
+        // vanno solo le conoscenze che vengono da un servizio in rete, come in (know)
+        void BrainTools()
+        {
+            AddBuiltin(new AiTool { Name = "memory", Description = "The user's local memory: answers already learned, and functions that compute (VAT, conversions, dates...) with the values in the question. " +
+                                    "Fast and free: try it first for general questions and calculations. It returns the saved answer, or similar questions with their answers, or nothing.", Origin = "memory" },
+                args =>
+                {
+                    if (!BrainOn) return "The memory is off.";
+                    string q = ArgStr(args, "question").Trim();
+                    if (BrainStore.Normalize(q).Length == 0) return "Error: the question is empty.";
+                    try
+                    {
+                        var b = Brain();
+                        bool outside = AiOutside(), alias;
+                        var all = BrainAll(b).Where(x => (x.Shareable || !outside) && !BrainExpired(x, b.Now())).ToList();
+                        var k = BrainFind(all, q, b.Now(), out alias);
+                        object r = k != null ? k.Answer : null;
+                        if (k != null && (!k.IsFn || BrainCompute(k, k.ValuesIn(q), out r)))
+                        {
+                            b.Touch(k.Id, 0);
+                            return "Saved answer: " + ToolText(r);
+                        }
+                        var near = BrainNear(b, all.Where(x => !x.IsFn).ToList(), q);
+                        return near.Count == 0 ? "Nothing about this in the memory." :
+                            "No saved answer to this exact question. Similar questions (they may differ in an important detail):\n" +
+                            string.Join("\n", near.Select(x => "- " + x.Question + " => " + Shorten(ToolText(x.Answer), 300)));
+                    }
+                    catch (IOException e) { return "Error: " + e.Message; }
+                    catch (UnauthorizedAccessException e) { return "Error: " + e.Message; }
+                },
+                new Dictionary<string, object> { { "question", P("string", "the whole question, in the user's language, with its values") } });
         }
 
         // Un altro modo di dirla si toglie e basta (forse l'IA l'ha accostata male); la domanda vera cancella il file

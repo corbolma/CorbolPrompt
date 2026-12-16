@@ -318,6 +318,7 @@ Queste funzioni usano il servizio scelto in **⋯ → Impostazioni dell'assisten
 | `(ai-scrape url "cosa")` | *dalla 0.11.0:* il modello guarda la pagina (testo, tabelle, dati nascosti, sorgenti dei dati), scrive il codice che prende quello che chiedi, il Lisp lo prova e, se non dà righe o dà errore, gli rimanda il problema (fino a 3 volte). Il risultato sono le righe; il codice viene mostrato e resta in `(ai-source 'ai-scrape)`. In WebLince è il comando `estrai` |
 | `(ai-source 'nome)` | il testo della funzione scritta da `ai-defun`, per salvarla: `(append-file (concatenate 'string (getenv "APPDATA") "/CorbolPrompt/init.lisp") (ai-source 'nome))` |
 | `(why)` | spiega l'ultimo errore del REPL e propone la correzione |
+| `(know "domanda")` | *dalla 0.15.0:* come `ask`, ma impara: la volta dopo risponde il PC, senza IA. Vedi [La memoria](#la-memoria) |
 
 ```lisp
 λ> (ask-data "Le 3 città più popolose d'Italia" :fields '(:citta :abitanti))
@@ -346,6 +347,42 @@ Il codice di `ai-scrape` parte subito, ma in un **recinto**: un Lisp nuovo, senz
 
 Sicurezza: `ai-defun` accetta solo una `defun` con il nome giusto. Se il codice usa funzioni di sistema (`sh`, `pwsh`, `run`, `ps`, file, `eval`…), la definisce ma **non** la prova sugli esempi, e lo dice: leggila prima di usarla. Le risposte dell'IA possono essere sbagliate, anche quando sembrano sicure.
 
+## La memoria
+*Dalla 0.15.0.* Un piccolo cervello sul PC: quello che l'IA ha già risposto non si chiede di nuovo. Si risparmiano token e la risposta arriva subito.
+
+| | |
+|---|---|
+| `(know "domanda")` | cerca nella memoria; se non c'è, chiede all'IA e impara. Una riga grigia dice da dove viene la risposta |
+| `(know "domanda" :days 7)` | quello che impara vale 7 giorni: per risposte che cambiano nel tempo |
+| `(know "domanda" :fresh t)` | chiede comunque all'IA e aggiorna la memoria |
+| `(learn "domanda" risposta)` | insegna o corregge una risposta: testo, numeri o liste (anche con `:days`) |
+| `(forget "domanda")` | la dimentica; se era solo un altro modo di chiedere la stessa cosa, toglie solo quello |
+| `(brain)`, `(brain :all t)` | le conoscenze, dalla più vicina alla più lontana, e i token risparmiati (stima); con `:all t` anche date, altri modi di dirla e file |
+
+```lisp
+λ> (know "Quanto fa l'IVA al 22% su 100 euro?")
+; chiesto all'IA e imparata la funzione (iva aliquota importo): vale anche per altri valori
+22
+λ> (know "Quanto fa l'IVA al 10% su 250 euro?")
+; calcolato sul PC con la funzione (iva aliquota importo) della memoria
+25
+```
+
+**Vicine e lontane.** Ogni conoscenza è un piccolo file con un peso: ogni uso lo aumenta di 1, senza usi si dimezza ogni 30 giorni. Dal peso viene il cerchio: `:core` (nucleo), `:near` (vicina), `:far` (lontana). Una lontana non si cancella da sola, e se torna utile si riavvicina.
+
+**Quando due domande sono la stessa**
+- Stesse parole importanti nello stesso ordine («Capitale d'Italia?», «Qual è la capitale dell'Italia?»): risponde il PC.
+- Solo simili: si chiede all'IA in una sola richiesta, con le domande già note più vicine. Se una è uguale si usa la risposta salvata, e il nuovo modo di dirla si impara. Per trovare le simili serve il modello di `(docs-download)`; senza, questo passo si salta.
+- Numeri o negazioni diversi: sono domande diverse.
+
+**I calcoli diventano funzioni.** Se la risposta è un calcolo su numeri o testi tra virgolette scritti nella domanda, l'IA scrive una funzione. Si impara solo se torna sugli esempi e va d'accordo con la prima risposta. Poi la stessa domanda con altri valori si calcola sul PC. La prima volta costa almeno una richiesta in più. Gli esempi li scrive l'IA: per i calcoli importanti controlla il risultato. `1.000` può voler dire mille o uno: scrivi `1000` o `1.000,00`.
+
+**Cosa non impara:** password e chiavi che riconosce, risposte di cui l'IA non è sicura, domande su oggi, prezzi e notizie (se non metti `:days`). `know` non cerca su internet.
+
+**Sicurezza.** Le risposte restano in chiaro in `%LOCALAPPDATA%\Corbol\brain`, un file `.lisp` ciascuna: possono contenere dati personali. Le funzioni girano in un Lisp chiuso, senza file, rete, programmi, data e ora, per 5 secondi al massimo. L'agente può leggere la memoria (strumento `memory`), ma non scriverci.
+
+**Accendere e spegnere:** impostazioni dell'assistente, **Memoria (tutte le app Corbol)**. L'interruttore è uno solo per tutte le app; per ora la memoria la usa il Lisp di CorbolPrompt. Da spenta `know` chiede sempre all'IA e non si cancella niente.
+
 ## L'agente e i documenti
 *Dalla 0.12.0.* Il Lisp fa da cervello: il modello sceglie gli strumenti, il Lisp li esegue e un **guardiano** fatto di codice (non di istruzioni all'IA) decide cosa si può fare senza chiedere.
 
@@ -360,7 +397,7 @@ Sicurezza: `ai-defun` accetta solo una `defun` con il nome giusto. Se il codice 
 | `(corbol :ip :scan)`, `(corbol-apps)` | un comando a un'altra app Corbol (una tabella torna come righe) e l'elenco delle app |
 | `(ai-anon "testo")` | il testo come partirebbe verso un servizio in rete, con i dati personali come segnaposti |
 
-Strumenti pronti: `web-search`, `web-text`, `web-ask`, `read-file`, `list-files`, `processes`, `docs-search`, `docs-ask`, `file-search` (la ricerca per significato di CorbolFile), `ip-status`, `ip-scan` (CorbolIp), `corbol-command` (un comando alle altre app).
+Strumenti pronti: `web-search`, `web-text`, `web-ask`, `read-file`, `list-files`, `processes`, `docs-search`, `docs-ask`, `file-search` (la ricerca per significato di CorbolFile), `ip-status`, `ip-scan` (CorbolIp), `corbol-command` (un comando alle altre app), `memory` (dalla 0.15.0: legge [la memoria](#la-memoria)).
 
 ```lisp
 λ> (ask "Quanto pago di affitto?" :docs "C:/Users/io/Documents/Casa")
@@ -412,6 +449,6 @@ Se crei `%APPDATA%\CorbolPrompt\init.lisp`, viene caricato all'apertura di ogni 
 
 ## Differenze da Common Lisp
 Non ci sono: CLOS (`defclass`, `defmethod`), package, il sistema di condizioni con i restart, valori multipli (`values` restituisce il primo; `multiple-value-bind` lega solo il primo), frazioni e numeri complessi, reader macro, `tagbody`/`go`.
-In più rispetto a Common Lisp: i dati dalla shell (`ps`, `->>`, `{…}`, `#fn(…)`, le keyword come funzioni, JSON), l'IA (`ask`, `ask-data`, `ai-defun`, `why`, `agent`, `deftool`, `:docs`), i grafici (`bar`, `hist`, `sparkline`), le funzioni per Windows (appunti, `notify`, `http-get`, `watch`, `choose-file`…), `#t`/`#f`, e `[ ]` come sinonimo di `( )`.
+In più rispetto a Common Lisp: i dati dalla shell (`ps`, `->>`, `{…}`, `#fn(…)`, le keyword come funzioni, JSON), l'IA (`ask`, `ask-data`, `ai-defun`, `why`, `know`, `agent`, `deftool`, `:docs`), i grafici (`bar`, `hist`, `sparkline`), le funzioni per Windows (appunti, `notify`, `http-get`, `watch`, `choose-file`…), `#t`/`#f`, e `[ ]` come sinonimo di `( )`.
 
 L'assistente conosce esattamente questo dialetto: chiedigli pure di scrivere o spiegare codice Lisp, i blocchi che propone si eseguono con un clic nella scheda Lisp.

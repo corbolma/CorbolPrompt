@@ -80,6 +80,7 @@ Il segno rosso e **✦ Spiega l'errore** ci sono in PowerShell e nel Lisp; nelle
 |---|---|
 | `(ask "domanda")` | risponde con un testo |
 | `(ask "domanda" dato)` | lo stesso, su un dato: un testo, una lista, le righe di `ps` |
+| `(know "domanda")` | *dalla 0.15.0:* come `ask`, ma la volta dopo risponde il PC, senza spendere token: vedi [[La memoria|Lisp#la-memoria]] |
 | `(ask-data "richiesta" :fields '(:a :b))` | risponde con una tabella di **dati** che il programma può usare |
 | `(ask-data "richiesta" dato :fields '(:a :b))` | ricava la tabella da un testo, una lista o le righe di `ps` |
 | `(ai-defun nome (arg) "cosa fa" :examples (...))` | scrive una funzione e la prova sugli esempi |
@@ -205,6 +206,7 @@ Nella scheda [[WebLince|Guida-utente#weblince-il-browser-testuale]], il browser 
 | l'output di quel comando | con **Spiega l'errore**, se l'opzione è accesa (fino alla 0.4.0 anche da spenta) |
 | la domanda, il comando e la tabella come la vedi (righe e colonne mostrate, al massimo 15.000 caratteri) | con **✦ Chiedi all'assistente...** nella [[finestra della tabella|Guida-utente#loutput-come-tabella]]; se l'opzione qui sopra è spenta, prima chiede conferma |
 | solo la domanda e il dato che le passi | con `ask` e `ask-data` |
+| la domanda e, se ce ne sono di simili, fino a 3 domande già fatte (mai quelle insegnate con `learn` o chieste al modello locale); per imparare un calcolo anche la risposta e, se un tentativo non va, l'errore | con `know`, quando la memoria non basta |
 | il nome, gli argomenti, la descrizione e gli esempi; se un tentativo non va, l'errore | con `ai-defun` |
 | la richiesta, l'indirizzo, il titolo, l'inizio del testo (4.000 caratteri), le tabelle, i dati nascosti e le sorgenti dei dati della pagina; se un tentativo non va, l'errore | con `ai-scrape`, e con `estrai` in WebLince |
 | il codice e l'errore | con `(why)` |

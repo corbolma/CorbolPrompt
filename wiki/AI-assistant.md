@@ -80,6 +80,7 @@ The red mark and **✦ Explain the error** are available in PowerShell and Lisp;
 |---|---|
 | `(ask "question")` | answers with text |
 | `(ask "question" data)` | the same, about some data: a text, a list, rows from `ps` |
+| `(know "question")` | *since 0.15.0:* like `ask`, but next time the PC answers, spending no tokens: see [[The memory|Lisp-guide#the-memory]] |
 | `(ask-data "request" :fields '(:a :b))` | answers with a table of **data** the program can use |
 | `(ask-data "request" data :fields '(:a :b))` | builds the table from a text, a list or rows from `ps` |
 | `(ai-defun name (arg) "what it does" :examples (...))` | writes a function and tries it on the examples |
@@ -205,6 +206,7 @@ In the [[WebLince|User-guide#weblince-the-text-browser]] tab, the text browser, 
 | that command's output | with **Explain the error**, if the option is on (up to 0.4.0, even when off) |
 | the question, the command and the table as you see it (rows and columns shown, at most 15,000 characters) | with **✦ Ask the assistant...** in the [[table window|User-guide#output-as-a-table]]; if the option above is off, it asks first |
 | only the question and the data you pass | with `ask` and `ask-data` |
+| the question and, if there are similar ones, up to 3 questions already asked (never those taught with `learn` or asked to the local model); to learn a calculation also the answer and, if an attempt fails, the error | with `know`, when the memory is not enough |
 | the name, arguments, description and examples; if an attempt fails, the error | with `ai-defun` |
 | the request, the address, title, start of the text (4,000 characters), tables, hidden data and data sources of the page; if an attempt fails, the error | with `ai-scrape`, and with `extract` in WebLince |
 | the code and the error | with `(why)` |

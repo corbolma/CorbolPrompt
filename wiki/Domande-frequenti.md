@@ -52,5 +52,8 @@ Si riaprono le schede della finestra principale chiusa per ultima. Le finestre a
 ### Come faccio a usare il Lisp per automatizzare?
 Vedi la [[Guida al Lisp|Lisp]]: `sh`, `pwsh` e `run` eseguono comandi, `ls`, `read-file`, `write-file` lavorano con i file. Le funzioni che usi sempre mettile in `%APPDATA%\CorbolPrompt\init.lisp`.
 
+### Come spendo meno token con le domande che ripeto?
+Nella scheda Lisp usa `(know "domanda")` al posto di `(ask "domanda")`: la prima volta risponde l'IA, poi il PC. Vale anche per i calcoli con valori diversi. Vedi [[La memoria|Lisp#la-memoria]].
+
 ### Dove sono impostazioni, preferiti e cronologia?
 In `%APPDATA%\CorbolPrompt`; vedi [[Guida utente|Guida-utente#dove-sono-i-file]]. Il menu **⋯ → Informazioni su CorbolPrompt** ha un collegamento alla cartella.

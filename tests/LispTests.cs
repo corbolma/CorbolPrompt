@@ -1065,7 +1065,7 @@ namespace CorbolPrompt
                 Model();
                 Check("(know \"altezza Monte Bianco\")", "\"4806 metri\"");
                 CheckValue("simile: la seconda volta niente IA", requests.Count, 0);
-                Check("(list (length (brain)) (getf (first (brain)) :also))", "(1 (\"Altezza del Monte Bianco\"))");
+                Check("(list (length (brain)) (getf (first (brain :all t)) :also))", "(1 (\"Altezza del Monte Bianco\"))");
                 Model("4634 metri");
                 Check("(know \"Quanto è alto il Monte Rosa?\")", "\"4634 metri\"");
                 CheckValue("simile ma diversa: imparata a parte", LastUser().Contains("[=1] Quanto è alto il Monte Bianco?") && Run("(length (brain))") == "2", true);
@@ -1123,6 +1123,11 @@ namespace CorbolPrompt
                 Check("(know \"Quanto fa l'IVA al 4% su 1.000.000 euro?\")", "40000");
                 CheckValue("fn: altri valori senza IA", requests.Count, 0);
                 Check("(list (length (brain)) (getf (first (brain)) :function) (getf (first (brain)) :uses))", "(1 \"iva aliquota importo\" 2)");
+                term.Clear();
+                Run("(brain)");
+                CheckValue("brain: riepilogo", term.ToString().Contains("1 pieces of knowledge (1 functions): 1 in the core, 0 near, 0 far; used 2 times, about 3") && term.ToString().Contains("tokens saved (estimate)"), true);
+                Check("(> (getf (first (brain)) :saved) 250)", "t");
+                CheckValue("brain: colonne", Run("(plist-keys (first (brain)))"), "(:question :function :ring :weight :uses :saved)");
                 // un altro modo di dirla, con i valori in un altro ordine
                 Model("[=1 10 300]");
                 Check("(know \"IVA di 300 euro al 10%\")", "30");
@@ -1142,6 +1147,18 @@ namespace CorbolPrompt
                 // una risposta insegnata vale più della funzione, che resta
                 Check("(learn \"Quanto fa l'IVA al 22% su 7 euro?\" \"uno e mezzo\")", "\"uno e mezzo\"");
                 Check("(list (know \"Quanto fa l'IVA al 22% su 7 euro?\") (know \"Quanto fa l'IVA al 22% su 50 euro?\"))", "(\"uno e mezzo\" 11)");
+                // l'agente legge la memoria, non la scrive
+                Func<string, string> tool = q => it.MemoryTool(q);
+                CheckValue("agente: calcola", tool("quanto fa l'IVA al 10% su 80 euro?"), "Saved answer: 8");
+                CheckValue("agente: niente", tool("Chi ha scritto l'Odissea?"), "Nothing about this in the memory.");
+                CheckValue("agente: risposta insegnata, non a un servizio in rete", tool("Quanto fa l'IVA al 22% su 7 euro?"), "Saved answer: 1.54");
+                it.AiHookOutside = false;
+                CheckValue("agente: risposta insegnata, al modello locale", tool("Quanto fa l'IVA al 22% su 7 euro?"), "Saved answer: uno e mezzo");
+                it.AiHookOutside = true;
+                Check("(getf (find \"memory\" (tools) :key (lambda (x) (getf x :name)) :test #'equal) :level)", ":read");
+                brainOn = false;
+                CheckValue("agente: spenta", tool("quanto fa l'IVA al 10% su 80 euro?"), "The memory is off.");
+                brainOn = true;
                 // testi tra virgolette
                 Model("[fn] asac", "(defun al-contrario (s) (reverse s))\n(al-contrario \"casa\")\n(al-contrario \"ab\") \"ba\" (al-contrario \"x\") \"x\"");
                 Check("(know \"Scrivi al contrario 'casa'\")", "\"asac\"");

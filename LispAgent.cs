@@ -43,6 +43,7 @@ namespace CorbolPrompt
         {
             BuiltinTools();
             DocsTools();
+            BrainTools();
             DocsBuiltins();
             BrainBuiltins();
 

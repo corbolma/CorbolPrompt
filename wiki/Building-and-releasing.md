@@ -19,6 +19,7 @@ Tests: `test-lisp.bat` (Lisp, `tests\LispTests.cs`) and `test-undo.bat` (command
 | `TermView.cs` | terminal drawing, keyboard, selection, copy and paste |
 | `Tabs.cs` | tab bar |
 | `Lisp.cs`, `LispLib.cs`, `LispData.cs`, `LispAi.cs`, `LispWin.cs` | the Lisp interpreter and its functions (`LispData.cs`: JSON, `ps`, tables, charts; `LispAi.cs`: `ask`, `ai-defun`, `why`; `LispWin.cs`: clipboard, `notify`, `http-get`, `watch`, `choose-file`) |
+| `LispBrain.cs`, `LispBrainFn.cs` | the Lisp memory: `know`, `learn`, `forget`, `brain`; `LispBrainFn.cs`: the learned functions and the closed Lisp they run in |
 | `LispRepl.cs` | the command line of the Lisp tab |
 | `LispHelp.cs` | help while typing: function arguments and the suggested name |
 | `Assistant.cs` | instructions for the assistant and reading its answers (code blocks → ▶ buttons) |

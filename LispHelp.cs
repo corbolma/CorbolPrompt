@@ -80,7 +80,7 @@ docs-download
 know question &key days fresh
 learn question answer &key days
 forget question
-brain
+brain &key all
 json-parse text
 json-encode data &key pretty
 read-json file
