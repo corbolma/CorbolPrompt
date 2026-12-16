@@ -326,7 +326,7 @@ RULES
         static readonly HashSet<string> LispSystemFns = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "sh", "pwsh", "run", "run-lines", "delete-file", "write-file", "append-file", "mkdir", "cd", "load", "eval", "setenv",
-            "http-get", "http-post", "http-json", "with-open-file", "open", "set-clipboard", "clipboard", "notify", "ask", "ask-data", "ai-defun", "know", "learn", "forget", "brain",
+            "http-get", "http-post", "http-json", "with-open-file", "open", "set-clipboard", "clipboard", "notify", "ask", "ask-data", "ai-defun", "know", "learn", "forget", "brain", "brain-map",
             "intern", "read-from-string", "symbol-function", "fdefinition", "symbol-value", "find-symbol", "read-file", "read-lines", "read-json",
             "ls", "directory", "getenv", "choose-file", "choose-folder", "exit", "quit", "watch", "watch-fn", "y-or-n-p"
         };

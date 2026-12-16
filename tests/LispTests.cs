@@ -1200,6 +1200,32 @@ namespace CorbolPrompt
                 }
                 Check("(forget \"Quanto fa l'IVA al 99% su 1 euro?\")", "t");
                 CheckValue("fn: dimenticata", Directory.GetFiles(brainDir, "fn-quanto*.lisp").Length, 0);
+
+                // (brain-map): la scena per CorbolZ
+                CheckValue("mappa: i confini", new[] { 16, 1.5, 0.25 }.Select(w => Math.Round(BrainMap.Radius(w), 6)).SequenceEqual(new[] { 0.15, 1, 2 }), true);
+                var radii = Enumerable.Range(0, 400).Select(i => BrainMap.Radius(16 * Math.Pow(0.9, i))).ToList();
+                CheckValue("mappa: si allontana sempre, mai fuori", radii.Zip(radii.Skip(1), (x, y) => y >= x).All(x => x) && radii.All(r => r > 0 && r < 3) && BrainMap.Radius(0) < 3, true);
+                CheckValue("mappa: direzione fissa, lunga 1", BrainMap.Direction("abc").SequenceEqual(BrainMap.Direction("abc")) && Math.Abs(BrainMap.Direction("x").Sum(v => v * v) - 1) < 1e-9, true);
+                string sent = null, where = null;
+                it.LinkHook = (app, verb, args) => { where = app + " " + verb + " " + args.Count; sent = args[1]; return "ok"; };
+                Run("(learn \"Domanda {strana} \\\"con virgolette\\\"\" \"risposta segreta\")");
+                Model();
+                Check("(brain-map)", "t");
+                CheckValue("mappa: comando", where, "CorbolZ scene 2");
+                CheckValue("mappa: niente IA", requests.Count, 0);
+                var scene = AiJson.Parse(sent);
+                CheckValue("mappa: scena privata", AiJson.Get(scene, "private"), true);
+                var drawn = ((System.Collections.IList)AiJson.Get(scene, "objects")).Cast<object>().Where(o => AiJson.Str(o, "type") == "points").ToList();
+                CheckValue("mappa: tutte le conoscenze", drawn.Sum(o => ((System.Collections.IList)AiJson.Get(o, "data", "rows")).Count).ToString(), Run("(length (brain))").ToString());
+                CheckValue("mappa: domanda e risposta al clic", drawn.SelectMany(o => ((System.Collections.IList)AiJson.Get(o, "data", "details")).Cast<string>()).Any(d => d.StartsWith("Domanda {strana} \"con virgolette\"  →  risposta segreta")), true);
+                it.LinkHook = (app, verb, args) => { throw new LispError("CorbolZ: comando sconosciuto \"scene\""); };
+                Check("(brain-map)", "ERRORE: brain-map: a newer CorbolZ is needed: update it");
+                it.LinkHook = (app, verb, args) => { throw new Exception("non deve chiamare"); };
+                it.BrainDir = brainDir + "-vuota";
+                Check("(brain-map)", "nil");
+                it.BrainDir = brainDir;
+                it.LinkHook = null;
+                CheckValue("mappa: il codice dell'IA non la apre", Interp.IsSystemFn("brain-map"), true);
             }
             finally { try { Directory.Delete(brainDir, true); } catch { } it.AiHook = null; it.DocsEmbedHook = null; it.AiHookOutside = true; }
             }

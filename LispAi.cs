@@ -41,7 +41,7 @@ namespace CorbolPrompt
         {
             "sh", "pwsh", "run", "run-lines", "ps", "cd", "delete-file", "write-file", "append-file", "with-open-file", "open",
             "mkdir", "setenv", "load", "eval", "exit", "quit", "intern", "read-from-string", "symbol-function", "fdefinition",
-            "ask", "ask-data", "ai-defun", "ai-scrape", "why", "ai-anon", "corbol", "corbol-apps", "agent", "deftool", "deftool-fn", "tools", "docs-index", "docs-search", "docs-download", "know", "learn", "forget", "brain",
+            "ask", "ask-data", "ai-defun", "ai-scrape", "why", "ai-anon", "corbol", "corbol-apps", "agent", "deftool", "deftool-fn", "tools", "docs-index", "docs-search", "docs-download", "know", "learn", "forget", "brain", "brain-map",
             "clipboard", "set-clipboard", "notify", "http-get", "http-post", "http-json", "watch", "watch-fn",
             "choose-file", "choose-folder", "out", "sent-table", "sent-page", "web-text", "web-links", "web-tables", "web-table", "web-page", "web-data", "web-api", "web-search"
         };

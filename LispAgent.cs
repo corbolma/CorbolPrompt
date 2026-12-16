@@ -46,6 +46,7 @@ namespace CorbolPrompt
             BrainTools();
             DocsBuiltins();
             BrainBuiltins();
+            BrainMapBuiltins();
 
             // (deftool nome (parametri) "descrizione" opzioni... corpo...): macro, il corpo diventa una lambda
             Def("deftool-fn", 4, 4, a => DefTool(a[0] as Sym, a[1], Str(a[2]), a[3]));
