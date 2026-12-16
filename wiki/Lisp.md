@@ -358,6 +358,7 @@ Sicurezza: `ai-defun` accetta solo una `defun` con il nome giusto. Se il codice 
 | `(learn "domanda" risposta)` | insegna o corregge una risposta: testo, numeri o liste (anche con `:days`) |
 | `(forget "domanda")` | la dimentica; se era solo un altro modo di chiedere la stessa cosa, toglie solo quello |
 | `(brain)`, `(brain :all t)` | le conoscenze, dalla più vicina alla più lontana, e i token risparmiati (stima); con `:all t` anche date, altri modi di dirla e file |
+| `(brain-map)` | la memoria disegnata in CorbolZ: vedi [la mappa](#la-mappa-della-memoria) |
 
 ```lisp
 λ> (know "Quanto fa l'IVA al 22% su 100 euro?")
@@ -381,7 +382,19 @@ Sicurezza: `ai-defun` accetta solo una `defun` con il nome giusto. Se il codice 
 
 **Sicurezza.** Le risposte restano in chiaro in `%LOCALAPPDATA%\Corbol\brain`, un file `.lisp` ciascuna: possono contenere dati personali. Le funzioni girano in un Lisp chiuso, senza file, rete, programmi, data e ora, per 5 secondi al massimo. L'agente può leggere la memoria (strumento `memory`), ma non scriverci.
 
+**Dal pannello dell'assistente:** **★ Ricorda...**, sotto ogni risposta, la salva nella memoria come farebbe `learn`. Vedi [[Ricordare una risposta|Assistente-IA#ricordare-una-risposta]].
+
 **Accendere e spegnere:** impostazioni dell'assistente, **Memoria (tutte le app Corbol)**. L'interruttore è uno solo per tutte le app; per ora la memoria la usa il Lisp di CorbolPrompt. Da spenta `know` chiede sempre all'IA e non si cancella niente.
+
+### La mappa della memoria
+`(brain-map)` apre la memoria in **CorbolZ** (serve la 0.6.0 o più nuova). Non usa l'IA e funziona anche a memoria spenta. Due viste, da scegliere con i pulsanti sopra il disegno:
+
+- **Cervello 3D:** al centro, nel nucleo giallo, le conoscenze più usate; verso la corteccia quelle che si allontanano. Si gira con il mouse.
+- **Piatta:** la stessa cosa vista dall'alto, con i cerchi di nucleo, vicine e lontane.
+
+![La memoria come cervello in 3D](https://raw.githubusercontent.com/corbolma/CorbolZ/main/docs/cervello.png)
+
+Celeste = risposta, arancione = funzione; un punto più grande è più usato. Un **clic su un punto** scrive domanda e risposta nel riquadro **Assistente** di CorbolZ, con il peso e quante volte è servita. È solo da leggere: la mappa e questi testi non vanno all'IA, e CorbolZ non salva la mappa da solo. Per aggiornarla rilancia `(brain-map)`. Si disegnano al massimo le 4000 conoscenze più vicine.
 
 ## L'agente e i documenti
 *Dalla 0.12.0.* Il Lisp fa da cervello: il modello sceglie gli strumenti, il Lisp li esegue e un **guardiano** fatto di codice (non di istruzioni all'IA) decide cosa si può fare senza chiedere.

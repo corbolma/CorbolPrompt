@@ -20,6 +20,8 @@ Test: `test-lisp.bat` (il Lisp, `tests\LispTests.cs`) e `test-undo.bat` (l'Annul
 | `Tabs.cs` | barra delle schede |
 | `Lisp.cs`, `LispLib.cs`, `LispData.cs`, `LispAi.cs`, `LispWin.cs` | l'interprete Lisp e le sue funzioni (`LispData.cs`: JSON, `ps`, tabelle, grafici; `LispAi.cs`: `ask`, `ai-defun`, `why`; `LispWin.cs`: appunti, `notify`, `http-get`, `watch`, `choose-file`) |
 | `LispBrain.cs`, `LispBrainFn.cs` | la memoria del Lisp: `know`, `learn`, `forget`, `brain`; `LispBrainFn.cs`: le funzioni imparate e il Lisp chiuso in cui girano |
+| `LispBrainMap.cs` | `(brain-map)`: la scena della memoria per CorbolZ |
+| `Remember.cs` | **★ Ricorda...** sotto le risposte dell'assistente |
 | `LispRepl.cs` | la riga di comando della scheda Lisp |
 | `LispHelp.cs` | l'aiuto mentre si scrive: gli argomenti delle funzioni e il nome suggerito |
 | `Assistant.cs` | istruzioni per l'assistente e lettura delle risposte (blocchi di codice → pulsanti ▶) |

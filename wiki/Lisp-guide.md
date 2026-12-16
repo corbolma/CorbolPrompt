@@ -358,6 +358,7 @@ Safety: `ai-defun` accepts only one `defun` with the right name. If the code use
 | `(learn "question" answer)` | teaches or corrects an answer: text, numbers or lists (also with `:days`) |
 | `(forget "question")` | forgets it; if it was only another way of asking the same thing, removes just that |
 | `(brain)`, `(brain :all t)` | the pieces of knowledge, from the nearest to the farthest, and the tokens saved (estimate); with `:all t` also dates, other wordings and files |
+| `(brain-map)` | the memory drawn in CorbolZ: see [the map](#the-map-of-the-memory) |
 
 ```lisp
 λ> (know "What is 22% VAT on 100 euros?")
@@ -381,7 +382,19 @@ Safety: `ai-defun` accepts only one `defun` with the right name. If the code use
 
 **Safety.** The answers stay in clear text in `%LOCALAPPDATA%\Corbol\brain`, one `.lisp` file each: they may contain personal data. Functions run in a closed Lisp, without files, network, programs, date or time, for 5 seconds at most. The agent can read the memory (the `memory` tool) but not write to it.
 
+**From the assistant panel:** **★ Remember...**, below each answer, saves it in the memory as `learn` would. See [[Remembering an answer|AI-assistant#remembering-an-answer]].
+
 **Turning it on and off:** assistant settings, **Memory (all Corbol apps)**. There is one switch for all the apps; for now the memory is used by CorbolPrompt's Lisp. When off, `know` always asks the AI and nothing is deleted.
+
+### The map of the memory
+`(brain-map)` opens the memory in **CorbolZ** (0.6.0 or newer is needed). It does not use the AI and works even when the memory is off. Two views, chosen with the buttons above the drawing:
+
+- **3D brain:** at the centre, in the yellow core, the most used knowledge; near the cortex, what is drifting away. Turn it with the mouse.
+- **Flat:** the same thing seen from above, with the core, near and far rings.
+
+![The memory as a 3D brain](https://raw.githubusercontent.com/corbolma/CorbolZ/main/docs/cervello.png)
+
+Blue = answer, orange = function; a larger point is used more. A **click on a point** writes its question and answer in CorbolZ's **Assistant** tab, with its weight and how many times it was used. It is only for reading: the map and these texts do not go to the AI, and CorbolZ does not save the map by itself. To refresh it, run `(brain-map)` again. At most the 4000 nearest pieces of knowledge are drawn.
 
 ## The agent and documents
 *Since 0.12.0.* Lisp is the brain: the model chooses the tools, Lisp runs them, and a **guard** made of code (not of instructions to the AI) decides what can be done without asking.

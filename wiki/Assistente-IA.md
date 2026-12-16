@@ -49,6 +49,15 @@ I pulsanti con **[Lisp]** aprono una scheda Lisp, se non c'è già. Se è acceso
 
 Prima di premere ▶ **leggi il comando**: l'assistente avverte quando un comando cancella, sovrascrive o cambia impostazioni, ma può sbagliare.
 
+### Ricordare una risposta
+*Dalla 0.15.0.* **★ Ricorda...**, sotto ogni risposta, la salva nella [[memoria del Lisp|Lisp#la-memoria]]. Si apre una finestra in cui correggere domanda e risposta:
+
+- scrivi la domanda in modo che si capisca da sola, anche fra un mese: *"perché non funziona?"* da sola non dice niente;
+- **Può cambiare** fa valere la risposta solo per i giorni che scegli;
+- se la domanda ha già una risposta, la finestra avvisa: salvando la sostituisci.
+
+Poi la ritrovi nella scheda Lisp con `(know "domanda")`, senza IA. Il pannello invece non cerca nella memoria: chiede sempre all'IA. Password e chiavi riconosciute non si salvano.
+
 ### Tasti e pulsanti della domanda
 | Tasto o pulsante | Cosa fa |
 |---|---|

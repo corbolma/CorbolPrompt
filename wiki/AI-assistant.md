@@ -49,6 +49,15 @@ Buttons marked **[Lisp]** open a Lisp tab if there isn't one. When **Type in all
 
 **Read the command** before pressing ▶: the assistant warns you when a command deletes, overwrites or changes settings, but it can be wrong.
 
+### Remembering an answer
+*Since 0.15.0.* **★ Remember...**, below each answer, saves it in the [[Lisp memory|Lisp-guide#the-memory]]. A window opens where you can correct the question and the answer:
+
+- write the question so that it makes sense on its own, even in a month: *"why doesn't it work?"* alone says nothing;
+- **It may change** makes the answer valid only for the days you choose;
+- if the question already has an answer, the window tells you: saving replaces it.
+
+Then you get it back in the Lisp tab with `(know "question")`, without AI. The panel itself does not search the memory: it always asks the AI. Recognized passwords and keys are not saved.
+
 ### Keys and buttons for the question
 | Key or button | What it does |
 |---|---|
