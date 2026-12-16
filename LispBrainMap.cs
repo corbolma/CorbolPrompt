@@ -2,6 +2,7 @@
 // Due viste, con i pulsanti in CorbolZ: un cervello in 3D e una mappa piatta con i cerchi di nucleo, vicine e lontane.
 // Il centro è il nucleo: più una conoscenza pesa, più è vicina. Celeste = risposta, arancione = funzione; il punto è più grande se la si usa di più. Il clic su un punto
 // scrive domanda e risposta nel riquadro dell'assistente di CorbolZ, solo da leggere: l'assistente non le riceve. La direzione dipende solo dalla domanda: una conoscenza resta sempre dalla stessa parte.
+// Il cursore dei giorni mostra dove finiscono le conoscenze se non si usano più: si dimezzano ogni 30 giorni.
 // La scena è "private": CorbolZ non la manda al suo assistente né alle altre app, e non la salva da sola.
 // Niente IA e niente token. Si disegna anche a memoria spenta, come (brain).
 // Compatibile con il compilatore csc di .NET Framework 4.x (C# 5).
@@ -37,6 +38,18 @@ namespace CorbolPrompt
             if (w >= BrainWeight.Near) return 1 + Math.Log(BrainWeight.Core / w) / Math.Log(BrainWeight.Core / BrainWeight.Near);
             if (w <= 1e-12) return 2.999;
             return Math.Min(2.999, 3 - Math.Exp(-Math.Log(BrainWeight.Near / w, 2) / 4));   // un quarto di strada circa ogni dimezzamento
+        }
+
+        // La stessa distanza come formula di CorbolZ, dopo "giorni" senza usi: c4 è il logaritmo in base 2 del peso di oggi,
+        // e ogni dimezzamento lo cala di 1. I tre pezzi sono nucleo, vicine e lontane.
+        public const string Days = "giorni";
+        public const int MaxDays = 180;
+        static string Grow()
+        {
+            Func<double, string> n = v => v.ToString("0.######", CultureInfo.InvariantCulture);
+            string log = "(c4-" + Days + "/" + n(BrainWeight.HalfLifeDays) + ")";
+            double top = Math.Log(BrainWeight.Max, 2), core = Math.Log(BrainWeight.Core, 2), near = Math.Log(BrainWeight.Near, 2);
+            return "(0.15+0.85*clamp((" + n(top) + "-" + log + ")/" + n(top - core) + ",0,1)+clamp((" + n(core) + "-" + log + ")/" + n(core - near) + ",0,1)+1-exp(-max(0,(" + n(near) + ")-" + log + ")/4))";
         }
 
         // Una direzione fissa per ogni conoscenza, distribuita su tutta la sfera
@@ -110,6 +123,8 @@ namespace CorbolPrompt
                 cards.Add(new object[] { Cut(p.Question, 1000), answer, p.Note });
             }
 
+            // c1-c3: il posto a distanza 1 dal centro; la distanza la mette la formula, con il cursore dei giorni
+            string grow = Grow();
             Func<Func<Point, double[]>, int, List<object>> dots = (place, labels) =>
             {
                 var list = new List<object>();
@@ -120,15 +135,15 @@ namespace CorbolPrompt
                         var g = Enumerable.Range(0, all.Count).Where(i => all[i].IsFn == fn && (all[i].Uses >= 10 ? 2 : all[i].Uses >= 3 ? 1 : 0) == size).ToList();
                         if (g.Count == 0) continue;
                         list.Add(D("type", "points", "name", fn ? L.T("Funzione", "Function") : L.T("Risposta", "Answer"),
-                            "data", D("rows", g.Select(i => (object)place(all[i]).Select(x => (object)Math.Round(x, 4)).ToArray()).ToArray(),
+                            "data", D("rows", g.Select(i => (object)place(all[i]).Concat(new[] { Math.Log(Math.Max(1e-12, all[i].Weight), 2) }).Select(x => (object)Math.Round(x, 5)).ToArray()).ToArray(),
                                       "labels", g.Select(i => named.Contains(all[i]) ? Short(all[i].Question, 30) : "").ToArray(), "cards", g.Select(i => (object)i).ToArray()),
-                            "x", "c1", "y", "c2", "z", "c3", "size", new[] { 0.9, 1.3, 1.8 }[size], "color", fn ? "#FF8C28" : "#4FB3FF"));
+                            "x", "c1*" + grow, "y", "c2*" + grow, "z", "c3*" + grow, "size", new[] { 0.9, 1.3, 1.8 }[size], "color", fn ? "#FF8C28" : "#4FB3FF"));
                     }
                 return list;
             };
 
             // prima le parti piene, poi le trasparenti da dentro a fuori
-            var brain = dots(p => InBrain(Direction(p.Id), Radius(p.Weight)), MaxLabels / 2);
+            var brain = dots(p => InBrain(Direction(p.Id), 1), MaxLabels / 2);
             brain.Add(Shell(L.T("tronco", "brainstem"), "(0.42-0.14*v)*cos(u)", "-0.75-0.45*v+(0.4-0.12*v)*sin(u)", "-1.2-1.75*v", 41, 21, 1, "#D9AE94", 1));
             brain.Add(Shell(L.T("cervelletto", "cerebellum"), "1.35*" + X + "*(1-0.12*exp(-(" + X + "/0.12)^2))*" + Grooves, "-1.75+0.85*" + Y + "*" + Grooves, "-1.72+0.62*" + Z + "*" + Grooves, 61, 121, "pi", "#C98080", 1));
             Func<double, string> n = v => v.ToString("0.####", inv);
@@ -138,7 +153,7 @@ namespace CorbolPrompt
             // i nomi dei cerchi per primi: se due scritte si coprono resta la prima
             var flat = new List<object>();
             for (int i = 0; i < 3; i++) flat.Add(D("type", "text", "at", new object[] { 0, i + 0.9, 0 }, "text", names[i], "color", colors[i]));
-            flat.AddRange(dots(p => OnPlane(p.Id, Radius(p.Weight)), MaxLabels));
+            flat.AddRange(dots(p => OnPlane(p.Id, 1), MaxLabels));
             for (int i = 2; i >= 0; i--)
             {
                 string r = (i + 1).ToString(inv);
@@ -147,9 +162,10 @@ namespace CorbolPrompt
             }
 
             Func<object> axis = () => D("label", "", "range", new object[] { -Side, Side }, "length", 100);
-            string legend = L.T("Celeste: risposte; arancione: funzioni. Un clic su un punto scrive domanda e risposta nella scheda Assistente.",
-                                "Blue: answers; orange: functions. Click a point to write its question and answer in the Assistant tab.");
-            return AiJson.Json.Serialize(D("title", title, "private", true, "frame", false, "axes", D("x", axis(), "y", axis(), "z", axis()), "show", 0, "cards", cards,
+            string legend = L.T("Celeste: risposte; arancione: funzioni. Un clic su un punto scrive domanda e risposta nella scheda Assistente. Il cursore sotto mostra dove finiranno se non le usi più.",
+                                "Blue: answers; orange: functions. Click a point to write its question and answer in the Assistant tab. The slider below shows where they will end up if you stop using them.");
+            return AiJson.Json.Serialize(D("title", title, "private", true, "frame", false, "axes", D("x", axis(), "y", axis(), "z", axis()), "show", 0,
+                "params", new object[] { D("name", Days, "label", L.T("Giorni senza usarle", "Days without using them"), "min", 0, "max", MaxDays, "step", 1, "value", 0) }, "cards", cards,
                 "views", new object[]
                 {
                     D("name", L.T("Cervello 3D", "3D brain"), "note", L.T("Nel nucleo, al centro, le conoscenze più usate; verso la corteccia quelle che si allontanano.", "The most used knowledge is in the core, at the centre; what is drifting away is near the cortex.") + " " + legend,
@@ -183,7 +199,7 @@ namespace CorbolPrompt
                         {
                             Id = k.Id, IsFn = k.IsFn, Weight = w.At(b.Now()), Uses = w.Uses, Question = k.Question,
                             Answer = k.IsFn ? k.Code : Printer.Print(k.Answer, false),
-                            Note = L.F("peso {0:0.00}, usata {1} volte", "weight {0:0.00}, used {1} times", w.At(b.Now()), w.Uses) +
+                            Note = L.F("peso oggi {0:0.00}, usata {1} volte", "weight today {0:0.00}, used {1} times", w.At(b.Now()), w.Uses) +
                                    (BrainExpired(k, b.Now()) ? ", " + L.T("scaduta", "expired") : "") + " · " +
                                    L.T("resta qui: l'assistente non la riceve", "it stays here: the assistant does not receive it")
                         });

@@ -394,6 +394,8 @@ Safety: `ai-defun` accepts only one `defun` with the right name. If the code use
 
 ![The memory as a 3D brain](https://raw.githubusercontent.com/corbolma/CorbolZ/main/docs/cervello.png)
 
+**The days slider** (*since 0.16.0*), below the drawing, shows where the knowledge will end up if you stop using it today, up to 180 days: the weight halves every 30. **▶** animates it. It is only a forecast: it does not change the memory.
+
 Blue = answer, orange = function; a larger point is used more. A **click on a point** writes its question and answer in CorbolZ's **Assistant** tab, with its weight and how many times it was used. It is only for reading: the map and these texts do not go to the AI, and CorbolZ does not save the map by itself. To refresh it, run `(brain-map)` again. At most the 4000 nearest pieces of knowledge are drawn.
 
 ## The agent and documents

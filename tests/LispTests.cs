@@ -1224,6 +1224,8 @@ namespace CorbolPrompt
                     var fake = Enumerable.Range(0, 70).Select(i => new BrainMap.Point { Id = "k" + i, Question = "Domanda numero " + i, Answer = "Risposta " + i, Note = "peso", IsFn = i % 6 == 0, Weight = 16 * Math.Pow(rnd.NextDouble(), 4), Uses = rnd.Next(14) }).ToList();
                     File.WriteAllText(Environment.GetEnvironmentVariable("CORBOL_MAP"), BrainMap.Scene("Memoria del Lisp", fake));
                 }
+                CheckValue("mappa: cursore dei giorni", AiJson.Str(scene, "params", 0, "name") + " " + AiJson.Get(scene, "params", 0, "max") + " " + AiJson.Get(scene, "params", 0, "value"), "giorni 180 0");
+                CheckValue("mappa: i punti seguono i giorni", views.All(v => ((System.Collections.IList)AiJson.Get(v, "objects")).Cast<object>().Where(o => AiJson.Str(o, "type") == "points").All(o => AiJson.Str(o, "x").Contains("giorni"))), true);
                 var inside = Enumerable.Range(0, 500).Select(i => BrainMap.InBrain(BrainMap.Direction("k" + i), 2.999)).ToList();
                 CheckValue("mappa: dentro il cervello", inside.All(p => Math.Pow(p[0] / 2.25, 2) + Math.Pow(p[1] / 2.95, 2) + Math.Pow(p[2] / 2.25, 2) < 0.85), true);
                 var plane = BrainMap.OnPlane("abc", 2);

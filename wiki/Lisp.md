@@ -394,6 +394,8 @@ Sicurezza: `ai-defun` accetta solo una `defun` con il nome giusto. Se il codice 
 
 ![La memoria come cervello in 3D](https://raw.githubusercontent.com/corbolma/CorbolZ/main/docs/cervello.png)
 
+**Il cursore dei giorni** (*dalla 0.16.0*), sotto il disegno, mostra dove finiranno le conoscenze se da oggi non le usi più, fino a 180 giorni: il peso si dimezza ogni 30. **▶** lo anima. È solo una previsione: non cambia la memoria.
+
 Celeste = risposta, arancione = funzione; un punto più grande è più usato. Un **clic su un punto** scrive domanda e risposta nel riquadro **Assistente** di CorbolZ, con il peso e quante volte è servita. È solo da leggere: la mappa e questi testi non vanno all'IA, e CorbolZ non salva la mappa da solo. Per aggiornarla rilancia `(brain-map)`. Si disegnano al massimo le 4000 conoscenze più vicine.
 
 ## L'agente e i documenti
