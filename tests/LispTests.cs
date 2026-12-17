@@ -1019,7 +1019,11 @@ namespace CorbolPrompt
                 // il file è un dato: il codice dentro non parte; rovinato, si chiede di nuovo
                 Check("(learn \"codice\" '(error \"partito\"))", "(error \"partito\")");
                 Check("(know \"codice\")", "(error \"partito\")");
-                File.WriteAllText(Path.Combine(brainDir, BrainStore.Id("codice") + ".lisp"), "(:question \"codice");
+                // riscritto nello stesso scatto dell'orologio: stessa data, ma la copia già letta non vale più
+                string codeFile = Path.Combine(brainDir, BrainStore.Id("codice") + ".lisp");
+                var codeTime = File.GetLastWriteTimeUtc(codeFile);
+                File.WriteAllText(codeFile, "(:question \"codice");
+                File.SetLastWriteTimeUtc(codeFile, codeTime);
                 Model("rifatto");
                 Check("(know \"codice\")", "\"rifatto\"");
                 File.Delete(Path.Combine(brainDir, "weights.txt"));

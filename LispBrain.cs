@@ -598,6 +598,7 @@ namespace CorbolPrompt
             public object Answer;
             public List<string> Also = new List<string>();      // altri modi di fare la stessa domanda
             public DateTime Stamp;                              // data del file letto
+            public bool Settled;                                // letto quando il file era fermo da un po': la data basta a riconoscerlo
 
             // Delle domande servite da un modello in rete si può mandare il testo a un modello in rete; di quelle
             // insegnate dall'utente o chieste al modello locale no
@@ -605,7 +606,8 @@ namespace CorbolPrompt
             public IEnumerable<string> Norms { get { return new[] { Question }.Concat(Also).Select(BrainStore.Normalize); } }
         }
 
-        // Tutte le conoscenze; i file già letti e non cambiati non si rileggono
+        // Tutte le conoscenze; i file già letti e non cambiati non si rileggono. Un file appena scritto invece si rilegge:
+        // l'orologio dei file va a scatti (fino a 15 ms, 2 secondi su FAT) e due scritture vicine possono avere la stessa data
         readonly Dictionary<string, BrainItem> brainCache = new Dictionary<string, BrainItem>(StringComparer.OrdinalIgnoreCase);
         string brainCacheDir;
         bool brainModelHintShown;
@@ -618,11 +620,13 @@ namespace CorbolPrompt
             {
                 BrainItem k;
                 var stamp = File.GetLastWriteTimeUtc(b.FileOf(id));
-                if (!brainCache.TryGetValue(id, out k) || k.Stamp != stamp)
+                if (!brainCache.TryGetValue(id, out k) || !k.Settled || k.Stamp != stamp)
                 {
+                    bool settled = (DateTime.UtcNow - stamp).TotalSeconds > 3;
                     k = BrainRead(b, id);
                     if (k == null) { brainCache.Remove(id); continue; }
                     k.Stamp = stamp;
+                    k.Settled = settled;
                     brainCache[id] = k;
                 }
                 all.Add(k);
