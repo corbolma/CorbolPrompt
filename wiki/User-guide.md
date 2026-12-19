@@ -123,6 +123,11 @@ When a command that takes at least **10 seconds** finishes in a tab you are not 
 ### Dragging files
 Dragging files or folders from File Explorer onto the terminal types their **path**, quoted when needed and in the shell's format (`/mnt/c/...` in WSL, `/c/...` in Git Bash, a string in Lisp). The command does not run: complete it and press Enter.
 
+### Matrix and the screen saver
+Type `matrix` at the prompt and press Enter: the command does not go to the shell, the line is cleared and green columns of characters fall down the tab, as in the film. A key or a click stops it and the terminal comes back as it was.
+
+**⋯ → Matrix screen saver** starts the same rain on all the visible tabs after **2, 5, 10, 15 or 30 minutes** without keyboard or mouse (on the whole PC, not only in CorbolPrompt). Moving the mouse or pressing a key stops it, and the key does not reach the shell. It starts **Off**.
+
 ## The terminal's right-click menu
 *Open*, *Copy link*, *Show in File Explorer* (on a link), *Explain this command's error* (on a failed command), *Copy the command*, *Copy the command's output*, *⊞ Open the output as a table* (on a command), *What this command changed...* (on a command that changed files), *Copy*, *Paste*, *Select all*, *Add to favorites...* (with text selected), *Find in text...*, *Print...*, *Explain the selection / the screen with the assistant*, *Ask the assistant...*, *Clear the screen history*.
 
@@ -256,6 +261,7 @@ The menu stays open while you move the mouse: it closes when you choose an item,
 | Language | changes right away, without closing the tabs |
 | Suggest favorites below the terminal | shows or hides the favorites bar |
 | Notify when a long command finishes | dot on the tab and Windows notification |
+| Matrix screen saver | Off or after 2-30 minutes: see [Matrix and the screen saver](#matrix-and-the-screen-saver) |
 | Show files changed by commands (Undo) | see [Files changed by commands and Undo](#files-changed-by-commands-and-undo) |
 | Welcome tour..., User guide, Lisp guide | the first-run tour and these pages |
 | Keyboard shortcuts | the list of keys |

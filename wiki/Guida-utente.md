@@ -123,6 +123,11 @@ Quando un comando che dura almeno **10 secondi** finisce in una scheda che non s
 ### Trascinare i file
 Trascinando file o cartelle da Esplora file sul terminale se ne scrive il **percorso**, tra virgolette se serve e nel formato della shell (`/mnt/c/...` in WSL, `/c/...` in Git Bash, stringa nel Lisp). Il comando non parte: completi e premi Invio.
 
+### Matrix e il salvaschermo
+Scrivi `matrix` al prompt e premi Invio: il comando non va alla shell, la riga si cancella e sulla scheda scendono colonne verdi di caratteri, come nel film. Un tasto o un clic la fermano e il terminale torna com'era.
+
+**⋯ → Salvaschermo Matrix** fa partire la stessa pioggia su tutte le schede visibili dopo **2, 5, 10, 15 o 30 minuti** senza tastiera né mouse (in tutto il PC, non solo in CorbolPrompt). Si ferma muovendo il mouse o con un tasto, che non arriva alla shell. All'inizio è **Disattivato**.
+
 ### Il menu del tasto destro sul terminale
 *Apri*, *Copia il link*, *Mostra in Esplora file* (su un link), *Spiega l'errore di questo comando* (su un comando fallito), *Copia il comando*, *Copia l'output del comando*, *⊞ Apri l'output come tabella* (su un comando), *Cosa ha cambiato questo comando...* (su un comando che ha cambiato dei file), *Copia*, *Incolla*, *Seleziona tutto*, *Aggiungi ai preferiti...* (con del testo selezionato), *Cerca nel testo...*, *Stampa...*, *Spiega la selezione / lo schermo con l'assistente*, *Chiedi all'assistente...*, *Cancella la cronologia dello schermo*.
 
@@ -256,6 +261,7 @@ Il menu resta aperto mentre sposti il mouse: si chiude scegliendo una voce, clic
 | Lingua | cambia subito, senza chiudere le schede |
 | Suggerisci i preferiti sotto il terminale | mostra o nasconde la barra dei preferiti |
 | Avvisa quando finisce un comando lungo | pallino sulla scheda e notifica di Windows |
+| Salvaschermo Matrix | Disattivato o dopo 2-30 minuti: vedi [Matrix e il salvaschermo](#matrix-e-il-salvaschermo) |
 | Mostra i file cambiati dai comandi (Annulla) | vedi [File cambiati dai comandi e Annulla](#file-cambiati-dai-comandi-e-annulla) |
 | Benvenuto..., Guida, Guida al Lisp | la presentazione iniziale e queste pagine |
 | Scorciatoie da tastiera | l'elenco dei tasti |
