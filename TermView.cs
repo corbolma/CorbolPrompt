@@ -156,7 +156,7 @@ namespace CorbolPrompt
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { blink.Dispose(); DisposeFonts(); tip.Dispose(); if (badgeFont != null) badgeFont.Dispose(); }
+            if (disposing) { StopMatrix(); blink.Dispose(); DisposeFonts(); tip.Dispose(); if (badgeFont != null) badgeFont.Dispose(); }
             base.Dispose(disposing);
         }
 
@@ -185,6 +185,7 @@ namespace CorbolPrompt
             var flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
             cw = Math.Max(1, (int)Math.Round(TextRenderer.MeasureText(new string('W', 40), font, Size.Empty, flags).Width / 40.0));
             ch = Math.Max(1, TextRenderer.MeasureText("Wg", font, Size.Empty, flags).Height);
+            if (matrix != null) matrix.SetCell(font, cw, ch);
             UpdateSize();
             Invalidate();
         }
@@ -811,6 +812,7 @@ namespace CorbolPrompt
         {
             var g = e.Graphics;
             g.Clear(Background);
+            if (matrix != null) { matrix.Paint(g); return; }
             lock (Term.Sync)
             {
                 int first = FirstLine();
@@ -1183,6 +1185,7 @@ namespace CorbolPrompt
         protected override void OnMouseDown(MouseEventArgs e)
         {
             Focus();
+            if (matrix != null) { StopMatrix(); return; }
             if (e.Button == MouseButtons.Right)
             {
                 MenuLink = LinkAt(e.Location);
@@ -1396,6 +1399,8 @@ namespace CorbolPrompt
         void SendRaw(string s)
         {
             if (Session == null || string.IsNullOrEmpty(s)) return;
+            if (s == "\r" && MatrixCommand()) { StartMatrix(); return; }
+            StopMatrix();
             ScrollToBottom();
             ClearSelection();
             blinkOn = true;
@@ -1405,6 +1410,40 @@ namespace CorbolPrompt
                 if (CommandStarting != null && AtPrompt()) CommandStarting();
             }
             Session.Send(s);
+        }
+
+        // ---------- pioggia "alla Matrix" ----------
+
+        MatrixRain matrix;
+
+        public bool MatrixRunning { get { return matrix != null; } }
+
+        // Al prompt è scritto "matrix": il comando non va alla shell, parte la pioggia
+        bool MatrixCommand()
+        {
+            if (!AtPrompt()) return false;
+            lock (Term.Sync) return string.Equals(Term.CommandText(Term.Marks[Term.Marks.Count - 1]), "matrix", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Toglie "matrix" dalla riga della shell (Esc in cmd e PowerShell, Ctrl+A Ctrl+K nelle altre) e fa partire la pioggia
+        public void StartMatrix()
+        {
+            if (matrix != null) return;
+            if (Session != null) Session.Send(ShellId == "cmd" || ShellId == "pwsh" || ShellId == "powershell" ? "\x1b" : "\x01\x0b");
+            HideFail();
+            ClearSelection();
+            matrix = new MatrixRain(this, font, cw, ch, Background);
+            matrix.Start();
+            Invalidate();
+        }
+
+        // Un tasto, un clic o testo per la shell: la pioggia si ferma e torna il terminale com'era
+        public void StopMatrix()
+        {
+            if (matrix == null) return;
+            matrix.Dispose();
+            matrix = null;
+            Invalidate();
         }
 
         // La shell aspetta un comando: c'è un prompt (segni OSC 133) e nessun comando in corso
@@ -1452,6 +1491,12 @@ namespace CorbolPrompt
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if (e.KeyCode == Keys.ControlKey) { UpdateCursor(); return; }
+            if (matrix != null)
+            {
+                if (e.KeyCode != Keys.ShiftKey && e.KeyCode != Keys.Menu) StopMatrix();
+                e.Handled = e.SuppressKeyPress = true;
+                return;
+            }
             if (e.KeyCode == Keys.Apps) { MenuLink = null; MenuFailed = null; MenuCommand = null; }   // menu da tastiera: niente link sotto il mouse
             // Ctrl+Maiusc+↑/↓: al comando precedente / successivo
             if (e.Control && e.Shift && !e.Alt && (e.KeyCode == Keys.Up || e.KeyCode == Keys.Down))
