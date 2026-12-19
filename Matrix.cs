@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Text;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace CorbolPrompt
@@ -220,5 +221,67 @@ namespace CorbolPrompt
             if (canvas != null) canvas.Dispose();
             if (ownFont) glyphFont.Dispose();
         }
+    }
+
+    // Salvaschermo: dopo qualche minuto senza tastiera né mouse (in tutto il PC, non solo in CorbolPrompt) la pioggia
+    // copre le schede visibili; il primo movimento del mouse o il primo tasto la ferma. Minuti in "matrix.saver" (0 = spento).
+    class MatrixSaver : IDisposable
+    {
+        public const string Key = "matrix.saver";
+        public static readonly int[] Choices = { 2, 5, 10, 15, 30 };
+
+        [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
+        [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public int cbSize; public uint dwTime; }
+
+        readonly Form form;
+        readonly Func<IEnumerable<TermView>> visibleViews;
+        readonly Timer timer = new Timer { Interval = 1000 };
+        readonly List<TermView> raining = new List<TermView>();
+        public Func<uint> IdleMs = SystemIdleMs;   // sostituibile nei test
+
+        public MatrixSaver(Form form, Func<IEnumerable<TermView>> visibleViews)
+        {
+            this.form = form;
+            this.visibleViews = visibleViews;
+            timer.Tick += delegate { Check(); };
+            timer.Start();
+        }
+
+        public static int Minutes { get { return Math.Max(0, Settings.Get(Key, 0)); } }
+
+        public bool Active { get { return raining.Count > 0; } }
+
+        static uint SystemIdleMs()
+        {
+            var info = new LASTINPUTINFO { cbSize = Marshal.SizeOf(typeof(LASTINPUTINFO)) };
+            if (!GetLastInputInfo(ref info)) return 0;
+            return unchecked((uint)Environment.TickCount - info.dwTime);
+        }
+
+        public void Check()
+        {
+            int min = Minutes;
+            uint idle = IdleMs();
+            if (Active)
+            {
+                // un tasto (che ha già fermato la sua scheda), il mouse o il salvaschermo spento: si fermano tutte
+                if (idle < 1000 || min == 0 || form.WindowState == FormWindowState.Minimized) Stop();
+                return;
+            }
+            if (min == 0 || !form.Visible || form.WindowState == FormWindowState.Minimized) return;
+            if (idle < (uint)min * 60000u) return;
+            foreach (var v in visibleViews())
+                if (!v.IsDisposed && !v.MatrixRunning) { v.StartMatrix(false); raining.Add(v); }
+            if (Active) timer.Interval = 250;   // il mouse deve fermarla subito
+        }
+
+        public void Stop()
+        {
+            foreach (var v in raining) if (!v.IsDisposed) v.StopMatrix();
+            raining.Clear();
+            timer.Interval = 1000;
+        }
+
+        public void Dispose() { timer.Dispose(); }
     }
 }

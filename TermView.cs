@@ -1399,7 +1399,7 @@ namespace CorbolPrompt
         void SendRaw(string s)
         {
             if (Session == null || string.IsNullOrEmpty(s)) return;
-            if (s == "\r" && MatrixCommand()) { StartMatrix(); return; }
+            if (s == "\r" && MatrixCommand()) { StartMatrix(true); return; }
             StopMatrix();
             ScrollToBottom();
             ClearSelection();
@@ -1425,11 +1425,12 @@ namespace CorbolPrompt
             lock (Term.Sync) return string.Equals(Term.CommandText(Term.Marks[Term.Marks.Count - 1]), "matrix", StringComparison.OrdinalIgnoreCase);
         }
 
-        // Toglie "matrix" dalla riga della shell (Esc in cmd e PowerShell, Ctrl+A Ctrl+K nelle altre) e fa partire la pioggia
-        public void StartMatrix()
+        // Fa partire la pioggia. Dal comando si toglie anche "matrix" dalla riga della shell (Esc in cmd e PowerShell,
+        // Ctrl+A Ctrl+K nelle altre); il salvaschermo invece non tocca quello che si stava scrivendo.
+        public void StartMatrix(bool fromCommand)
         {
             if (matrix != null) return;
-            if (Session != null) Session.Send(ShellId == "cmd" || ShellId == "pwsh" || ShellId == "powershell" ? "\x1b" : "\x01\x0b");
+            if (fromCommand && Session != null) Session.Send(ShellId == "cmd" || ShellId == "pwsh" || ShellId == "powershell" ? "\x1b" : "\x01\x0b");
             HideFail();
             ClearSelection();
             matrix = new MatrixRain(this, font, cw, ch, Background);

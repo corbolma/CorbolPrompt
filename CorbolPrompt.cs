@@ -475,7 +475,11 @@ namespace CorbolPrompt
             // tornando dalla riduzione a icona il pannello riprende la sua larghezza
             Resize += delegate { if (WindowState != FormWindowState.Minimized && !split.Panel2Collapsed && split.Width > S(500)) { int want = Math.Max(200, split.Width - S(AiWidth)); if (Math.Abs(split.SplitterDistance - want) > S(40) && split.Width - split.SplitterDistance < S(150)) split.SplitterDistance = want; } };
             busyTimer.Tick += delegate { UpdateBusy(); };
+            saver = new MatrixSaver(this, () => Tabs.Where(t => t.View.Visible).Select(t => t.View).ToList());
+            FormClosed += delegate { saver.Dispose(); };
         }
+
+        MatrixSaver saver;
 
         int S(int v) { return (int)Math.Round(v * DeviceDpi / 96.0); }
 
@@ -1658,6 +1662,26 @@ namespace CorbolPrompt
             showBar.CheckedChanged += delegate { Settings.Set("fav.bar", showBar.Checked); Settings.Save(); UpdateFavBar(); };
             var notify = new ToolStripMenuItem(L.T("Avvisa quando finisce un comando lungo", "Notify when a long command finishes")) { Checked = Settings.Get("notify.done", true), CheckOnClick = true };
             notify.CheckedChanged += delegate { Settings.Set("notify.done", notify.Checked); Settings.Save(); };
+            // salvaschermo "alla Matrix": spento o dopo qualche minuto senza tastiera né mouse
+            var saverItem = new ToolStripMenuItem(L.T("Salvaschermo Matrix", "Matrix screen saver"));
+            saverItem.DropDownOpening += delegate
+            {
+                saverItem.DropDownItems.Clear();
+                int now = MatrixSaver.Minutes;
+                var off = new ToolStripMenuItem(L.T("Disattivato", "Off")) { Checked = now == 0 };
+                off.Click += delegate { Settings.Set(MatrixSaver.Key, 0); Settings.Save(); };
+                saverItem.DropDownItems.Add(off);
+                foreach (int m in MatrixSaver.Choices)
+                {
+                    int mm = m;
+                    var mi = new ToolStripMenuItem(L.F("Dopo {0} minuti", "After {0} minutes", m)) { Checked = now == m };
+                    mi.Click += delegate { Settings.Set(MatrixSaver.Key, mm); Settings.Save(); };
+                    saverItem.DropDownItems.Add(mi);
+                }
+                if (now > 0 && Array.IndexOf(MatrixSaver.Choices, now) < 0)
+                    saverItem.DropDownItems.Add(new ToolStripMenuItem(L.F("Dopo {0} minuti", "After {0} minutes", now)) { Checked = true });
+            };
+            saverItem.DropDownItems.Add("-");   // perché compaia la freccia del sottomenu
             var undoItem = new ToolStripMenuItem(L.T("Mostra i file cambiati dai comandi (Annulla)", "Show files changed by commands (Undo)")) { Checked = Settings.Get("undo.enabled", true), CheckOnClick = true };
             undoItem.CheckedChanged += delegate { Settings.Set("undo.enabled", undoItem.Checked); Settings.Save(); SetUndoEnabled(undoItem.Checked); };
             var welcome = new ToolStripMenuItem(L.T("Benvenuto...", "Welcome tour..."));
@@ -1681,7 +1705,7 @@ namespace CorbolPrompt
                 dd.AddRange(new ToolStripItem[] { upd, new ToolStripSeparator() });
             }
             dd.AddRange(new ToolStripItem[] { newSub, defShell, openIn, sendText, new ToolStripSeparator(), aiSettings, new ToolStripSeparator(), bigger, smaller, normal,
-                                              new ToolStripSeparator(), findItem, printItem, tileItem, bcItem, lang, showBar, notify, undoItem, new ToolStripSeparator(), welcome, guide, lispGuide, keys, new ToolStripSeparator(), check, autoUpd, about });
+                                              new ToolStripSeparator(), findItem, printItem, tileItem, bcItem, lang, showBar, notify, saverItem, undoItem, new ToolStripSeparator(), welcome, guide, lispGuide, keys, new ToolStripSeparator(), check, autoUpd, about });
         }
 
         void SetLanguage(string code)
