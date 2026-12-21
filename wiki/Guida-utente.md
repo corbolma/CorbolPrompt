@@ -207,7 +207,7 @@ Al prompt `weblince>` si scrive:
 | `api [n]` | le sorgenti dei dati: gli indirizzi che il JavaScript della pagina chiama; `api n` ne apre una |
 | `estrai <cosa>` | l'IA del Lisp scrive e prova il codice che prende dalla pagina quello che chiedi, e lo dà come tabella nella scheda Lisp |
 | `riassumi`, `chiedi ...`, `traduci [lingua]`, `comandi` | l'assistente sulla pagina (vedi sotto) |
-| `giornale`, `testate` | le notizie di oggi dalle tue testate; l'elenco delle testate (vedi sotto) |
+| `giornale`, `testate` | le notizie di oggi scelte per te; l'elenco delle testate (vedi sotto) |
 | `agente ...` | l'IA naviga da sola per un compito (vedi sotto) |
 | `fuori [n]` | apre la pagina (o il link n) nel browser di Windows |
 | `aiuto`, `pulisci`, `esci` | l'aiuto, pulisce lo schermo, chiude la scheda |
@@ -215,10 +215,16 @@ Al prompt `weblince>` si scrive:
 **PagSu**, **PagGiù** e **spazio** scorrono la pagina; **Ctrl+C** interrompe lo scaricamento; **↑ ↓** riprendono le righe scritte. Di serie WebLince mostra **solo il contenuto principale** della pagina (senza menu, barre laterali e piè di pagina) e lo dice in cima: `t` mostra tutto. Le tabelle di dati diventano colonne allineate; sotto quelle con almeno 3 righe c'è il promemoria **⊞**, e `tab n` le apre come griglia da ordinare, filtrare, copiare in Excel o mandare al Lisp. Per le pagine fatte in JavaScript vedi sotto; `fuori` apre comunque la pagina nel browser di Windows. Nelle altre schede, tasto destro su un link → **Apri in WebLince**.
 
 ### Il giornale
-`giornale` raccoglie le notizie di oggi dalle **testate che hai scelto** e le mette in una pagina, divise per sezione, dalla più nuova. Si apre una notizia con il suo numero e si torna al giornale con `i`. Non usa l'IA.
-- `giornale solo hardware` mostra una sezione intera; nel giornale completo ci sono al massimo 6 notizie per testata.
-- `r` rilegge le testate; altrimenti per 10 minuti si usa quello che è già stato letto.
-- La stessa notizia (stesso indirizzo o stesso titolo) in più testate compare una volta sola, con tutti i nomi.
+`giornale` raccoglie le notizie di oggi dalle **testate che hai scelto** e l'IA dell'assistente ne sceglie al massimo 12 secondo i tuoi gusti: le più importanti in **prima pagina**, le altre nelle loro sezioni. I titoli stranieri sono tradotti; il sommario è quello della testata. Se più testate parlano dello stesso fatto, la notizia compare una volta sola e accanto ad «anche:» ci sono i link alle altre. Si apre una notizia con il suo numero e si torna al giornale con `i`.
+- `giornale gusti` dice cosa ti interessa; per cambiarlo scrivilo con parole tue: `giornale gusti soprattutto astronomia e retrocomputer, niente calcio`. Il testo è nel file `giornale-gusti.txt`.
+- `giornale solo intelligenza artificiale` fa un'edizione su un argomento qualunque.
+- `giornale solo hardware`, se è il nome di una sezione, la mostra intera, senza IA.
+- `giornale tutto` mostra le notizie di tutte le sezioni, senza IA, al massimo 6 per testata.
+- `r` rilegge le testate e rifà la scelta. Altrimenti l'edizione resta la stessa per la giornata, finché la scheda è aperta e non cambi gusti o testate.
+
+Ogni edizione è **una richiesta** all'assistente: gli arrivano i tuoi gusti e l'elenco di titoli e sommari. L'IA risponde con i numeri delle notizie: indirizzi, testate e ore li mette WebLince, quindi non può inventarli. I titoli tradotti però li scrive lei: per i particolari fa fede l'articolo. Se l'assistente è spento o dà errore, si vedono tutte le notizie.
+
+In `giornale tutto` e nelle sezioni la stessa notizia (stesso indirizzo o stesso titolo) in più testate compare una volta sola, con tutti i nomi.
 
 All'inizio le sezioni sono informatica e programmazione, hardware, astronomia, matematica e attualità. Per cambiarle:
 - `testate` elenca le testate con il loro numero;
@@ -332,6 +338,7 @@ In `%APPDATA%\CorbolPrompt`:
 | `settings.txt` | impostazioni (anche quelle dell'assistente; le chiavi sono cifrate) |
 | `session.txt` | le schede da riaprire |
 | `giornale.txt` | le testate del giornale di WebLince |
+| `giornale-gusti.txt` | cosa ti interessa, per la scelta delle notizie |
 | `favorites.json` | i preferiti |
 | `lisp-history.txt` | la cronologia della scheda Lisp |
 | `init.lisp` | se lo crei, viene caricato all'apertura di ogni scheda Lisp |

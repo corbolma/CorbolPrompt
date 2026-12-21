@@ -207,7 +207,7 @@ At the `weblince>` prompt you type:
 | `api [n]` | the data sources: the addresses the page's JavaScript calls; `api n` opens one |
 | `extract <what>` | the Lisp AI writes and tries the code that takes what you ask from the page, and gives it as a table in the Lisp tab |
 | `summary`, `ask ...`, `translate [language]`, `commands` | the assistant on the page (see below) |
-| `newspaper`, `feeds` | today's news from your sources; the list of sources (see below) |
+| `newspaper`, `feeds` | today's news chosen for you; the list of sources (see below) |
 | `agent ...` | the AI browses on its own for a task (see below) |
 | `out [n]` | opens the page (or link n) in the Windows browser |
 | `help`, `clear`, `exit` | help, clears the screen, closes the tab |
@@ -215,10 +215,16 @@ At the `weblince>` prompt you type:
 **PgUp**, **PgDn** and **space** scroll the page; **Ctrl+C** stops the download; **↑ ↓** bring back the lines you typed. By default WebLince shows **only the main content** of the page (without menus, sidebars and footers) and says so at the top: `t` shows everything. Data tables become aligned columns; under those with at least 3 rows there is the **⊞** reminder, and `tab n` opens them as a grid you can sort, filter, copy to Excel or send to Lisp. For pages built by JavaScript see below; `out` still opens the page in the Windows browser. In the other tabs, right-click a link → **Open in WebLince**.
 
 ### The newspaper
-`newspaper` collects today's news from **the sources you chose** and puts it on one page, by section, newest first. Open a story with its number and go back to the newspaper with `b`. It does not use the AI.
-- `newspaper only hardware` shows a whole section; the full newspaper has at most 6 stories per source.
-- `r` reads the sources again; otherwise what was already read is used for 10 minutes.
-- The same story (same address or same title) in several sources appears once, with all the names.
+`newspaper` collects today's news from **the sources you chose** and the assistant's AI chooses at most 12 stories for your tastes: the most important on the **front page**, the others in their sections. Foreign titles are translated; the summary is the source's own. If several sources report the same event, the story appears once, with links to the others after “also:”. Open a story with its number and go back to the newspaper with `b`.
+- `newspaper tastes` says what interests you; to change it, write it in your own words: `newspaper tastes mostly astronomy and retrocomputing, no football`. The text is in the file `giornale-gusti.txt`.
+- `newspaper only artificial intelligence` makes an edition on any topic.
+- `newspaper only hardware`, when it is the name of a section, shows it whole, without the AI.
+- `newspaper all` shows the news of all sections, without the AI, at most 6 per source.
+- `r` reads the sources again and makes a new choice. Otherwise the edition stays the same for the day, as long as the tab is open and you do not change tastes or sources.
+
+Each edition is **one request** to the assistant, which receives your tastes and the list of titles and summaries. The AI answers with the numbers of the stories: addresses, sources and times are put there by WebLince, so it cannot invent them. It does write the translated titles, though: for the details, trust the article. If the assistant is off or fails, you see all the news.
+
+In `newspaper all` and in the sections, the same story (same address or same title) in several sources appears once, with all the names.
 
 The sections at the start are computing and programming, hardware, astronomy, mathematics and world news. To change them:
 - `feeds` lists the sources with their number;
@@ -332,6 +338,7 @@ In `%APPDATA%\CorbolPrompt`:
 | `settings.txt` | settings (including the assistant's; keys are encrypted) |
 | `session.txt` | the tabs to reopen |
 | `giornale.txt` | the sources of WebLince's newspaper |
+| `giornale-gusti.txt` | what interests you, for choosing the news |
 | `favorites.json` | favorites |
 | `lisp-history.txt` | the Lisp tab history |
 | `init.lisp` | if you create it, it is loaded when each Lisp tab opens |

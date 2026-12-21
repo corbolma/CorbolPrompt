@@ -49,7 +49,7 @@ namespace CorbolPrompt
             if (args.Length > 0 && args[0] == "giornale")
             {
                 if (args.Length > 1) L.Set(args[1]);
-                RealNews();
+                RealNews("giornale" + (args.Length > 2 ? " " + string.Join(" ", args.Skip(2)) : ""));
                 return 0;
             }
             if (args.Length > 1 && args[0] == "lisp")
@@ -1111,8 +1111,22 @@ namespace CorbolPrompt
 
             Check("classifica giornale", LinceSession.Classify("Giornale"), "news:");
             Check("classifica giornale solo", LinceSession.Classify("giornale solo hardware"), "news:hardware");
+            Check("classifica giornale tutto e gusti", LinceSession.Classify("giornale tutto") + "|" + LinceSession.Classify("giornale gusti") + "|" + LinceSession.Classify("giornale gusti niente calcio"), "news:*|tastes:|tastes:niente calcio");
             Check("giornale di sicilia è una ricerca", LinceSession.Classify("giornale di sicilia"), "search:giornale di sicilia");
             Check("classifica testate", LinceSession.Classify("testate") + "|" + LinceSession.Classify("testate togli 3") + "|" + LinceSession.Classify("testate di oggi"), "sources:|sources:togli 3|search:testate di oggi");
+
+            // la scelta dell'IA: solo numeri dell'elenco, una volta sola
+            var cand = Enumerable.Range(1, 30).Select(i => new NewsItem { Title = "Titolo " + i, Url = "http://a.it/" + i, Source = src, Summary = new string('s', 150), When = now }).ToList();
+            List<NewsItem> sent;
+            string forAi = NewsEditor.List(cand, 100000, now, out sent);
+            Check("elenco per l'IA", sent.Count + "|" + forAi.StartsWith("1. [X] S, 0h ago: Titolo 1 — sss"), "30|True");
+            Check("elenco per l'IA accorciato", NewsEditor.List(cand, 1000, now, out sent).Length <= 1000 && sent.Count >= 10, true);
+            NewsEditor.List(cand, 100000, now, out sent);
+            var picks = NewsEditor.Parse("Ecco:\n```json\n{\"news\":[{\"n\":3,\"same\":[4,3,99,\"5\"],\"title\":\"Tre\\u001b[31m\",\"front\":true},{\"n\":4,\"title\":\"doppia\"},{\"n\":77},{\"n\":\"6\",\"front\":\"sì\"}]}\n```", sent);
+            Check("scelta", string.Join(";", picks.Select(p => p.Title + "/" + p.Front + "/" + string.Join(",", p.Same.Select(s => s.Title)))), "Tre[31m/True/Titolo 4,Titolo 5;Titolo 6/False/");
+            Check("scelta: al massimo 12, 3 in prima pagina", NewsEditor.Parse("{\"news\":[" + string.Join(",", Enumerable.Range(1, 20).Select(i => "{\"n\":" + i + ",\"front\":true}")) + "]}", sent).Count(p => p.Front) + "|" + NewsEditor.Parse("{\"news\":[" + string.Join(",", Enumerable.Range(1, 20).Select(i => "{\"n\":" + i + "}")) + "]}", sent).Count, "3|12");
+            Check("scelta: risposte sbagliate", new[] { "", "non so", "{\"news\":", "{\"news\":\"x\"}", "{\"news\":[{\"n\":99}]}", "[1,2]" }.All(x => NewsEditor.Parse(x, sent) == null), true);
+            Check("scelta vuota", NewsEditor.Parse("{\"news\":[]}", sent).Count, 0);
 
             string dir = Path.Combine(Path.GetTempPath(), "lince-news-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
@@ -1126,7 +1140,9 @@ namespace CorbolPrompt
                 pages["/n1"] = "<html><head><title>Articolo uno</title></head><body><p>Il testo.</p></body></html>";
                 pages["/sito"] = "<html><head><link rel=\"alternate\" type=\"application/rss+xml\" href=\"/b\"></head><body>ciao</body></html>";
                 var term = new Terminal(100, 30);
-                var s = new LinceSession(term, Path.Combine(dir, "storia.txt")) { NewsFile = Path.Combine(dir, "giornale.txt") };
+                var s = new LinceSession(term, Path.Combine(dir, "storia.txt")) { NewsFile = Path.Combine(dir, "giornale.txt"), TasteFile = Path.Combine(dir, "gusti.txt") };
+                FakeAi ai = null;
+                s.AgentProvider = () => ai;
                 File.WriteAllText(s.NewsFile, "[Hardware]\nAlfa | " + u + "/a | 1\nRotta | " + u + "/manca | 1\n");
                 s.Output += t => { lock (term.Sync) term.Feed(t); };
                 s.Start(100, 30);
@@ -1148,17 +1164,50 @@ namespace CorbolPrompt
                 Check("giornale: apre la notizia", run("1").Contains("Il testo."), true);
                 Check("giornale: indietro", run("i").Contains("Notizia 1[1]"), true);
                 Check("giornale solo", run("giornale solo hard").Contains("Notizia 8[8]"), true);
-                Check("giornale solo, sezione che non c'è", run("giornale solo cucina").Contains("There is no section “cucina”. There are: Hardware."), true);
+                Check("giornale senza IA: lo dice", g.Contains("No assistant configured. Here is all the news"), true);
+                Check("giornale su un argomento, senza IA", run("giornale solo cucina").Contains("No assistant configured."), true);
                 Check("testate: aggiungi dal sito", run("testate aggiungi " + u + "/sito Astronomia").Contains("Added: La Prova & C., in the section Astronomia"), true);
                 Check("testate: doppia", run("testate aggiungi " + u + "/b").Contains("already in the list"), true);
                 Check("testate: pagina senza feed", run("testate aggiungi " + u + "/n1").Contains("There is no feed here"), true);
                 Check("testate: elenco", run("testate").Contains("3  La Prova & C."), true);
-                g = run("giornale");
+                g = run("giornale tutto");
                 Check("giornale: nuova testata, titolo senza tag", g.Contains("Astronomia") && g.Contains("Stelle nuove["), true);
                 pages["/b"] = pages["/b"].Replace("nuove", "vecchie");
-                Check("giornale: entro 10 minuti non si riscarica", run("giornale").Contains("Stelle nuove["), true);
+                Check("giornale: entro 10 minuti non si riscarica", run("giornale tutto").Contains("Stelle nuove["), true);
                 Check("giornale: ricarica", run("r").Contains("Stelle vecchie["), true);
                 Check("fuori sul giornale", run("fuori").Contains("“out n” opens story n"), true);
+                // l'edizione dell'IA
+                ai = new FakeAi();
+                ai.Replies.Add("{\"news\":[{\"n\":2,\"same\":[3],\"title\":\"Seconda tradotta\",\"front\":true},{\"n\":9,\"title\":\"Stelle in italiano\"},{\"n\":4,\"section\":\"astronomia\"},{\"n\":5,\"section\":\"Inventata\"}]}");
+                g = run("giornale");
+                Check("edizione", g.Contains("Front page") && g.Contains("Seconda tradotta[1]") && g.Contains("also: Alfa[2]") && g.Contains("Astronomia") && g.Contains("Stelle in italiano[") && !g.Contains("Notizia 6"), true);
+                Check("edizione: la sezione la dice l'IA, se esiste", g.IndexOf("Notizia 5[3]") > g.IndexOf("Hardware") && g.IndexOf("Notizia 5[3]") < g.IndexOf("Astronomia") && g.IndexOf("Notizia 4[") > g.IndexOf("Astronomia"), true);
+                Check("edizione: titolo originale se manca il sommario", g.Contains("Stelle vecchie"), true);
+                Check("edizione: da dove viene", g.Contains("Chosen by the AI among 9 stories") && g.Contains("Sources not read: Rotta"), true);
+                Check("edizione: i gusti e l'elenco come dato", ai.Seen[0].Contains("mostly interested in computing") && System.Text.RegularExpressions.Regex.IsMatch(ai.Seen[0], "<<<PAGE-[0-9a-f]{8}\n1\\. \\[Hardware\\] Alfa"), true);
+                run("giornale");
+                Check("edizione: la stessa per la giornata", ai.Seen.Count, 1);
+                Check("edizione: apre la notizia giusta", run("4").Contains(u + "/s"), true);
+                Check("gusti", run("giornale gusti").Contains("mostly interested in computing"), true);
+                Check("gusti cambiati", run("giornale gusti solo gatti").Contains("Before they were: I am mostly") && run("giornale gusti").Contains("solo gatti"), true);
+                run("giornale");
+                Check("edizione: rifatta con i gusti nuovi", ai.Seen.Count + "|" + ai.Seen[1].Contains("own words:\nsolo gatti\n"), "2|True");
+                run("r");
+                Check("edizione: ricarica la rifà", ai.Seen.Count, 3);
+                ai.Replies.Clear(); ai.Seen.Clear(); ai.Replies.Add("{\"news\":[]}");
+                Check("edizione su un argomento: niente", run("giornale solo cucina").Contains("nothing about “cucina”") && ai.Seen[0].Contains("ONLY about this topic: cucina"), true);
+                ai.Replies.Clear(); ai.Seen.Clear(); ai.Replies.Add("boh");
+                Check("edizione: risposta sbagliata, tutte le notizie", run("r").Contains("did not answer as it should. Here is all the news") , true);
+                ai.Block = true;
+                s.Send("giornale\r");
+                var wait = DateTime.Now.AddSeconds(10);
+                int asked = ai.Seen.Count;
+                while (ai.Seen.Count == asked && DateTime.Now < wait) Thread.Sleep(20);
+                s.Send("\x03");
+                while (s.Busy && DateTime.Now < wait) Thread.Sleep(20);
+                lock (term.Sync) g = term.Text(Math.Max(0, term.DocLines - 6), term.DocLines);
+                Check("edizione: Ctrl+C", !s.Busy && g.Contains("Stopped."), true);
+                ai = null;
                 Check("testate: togli", run("testate togli 2").Contains("Removed: Rotta") && !File.ReadAllText(s.NewsFile).Contains("Rotta"), true);
                 Check("testate: togli numero sbagliato", run("testate togli 9").Contains("from 1 to 2"), true);
                 s.Close();
@@ -1166,24 +1215,26 @@ namespace CorbolPrompt
             finally { try { Directory.Delete(dir, true); } catch { } }
         }
 
-        // «test-lince.bat giornale»: il giornale vero, con le testate iniziali italiane
-        static void RealNews()
+        // «test-lince.bat giornale it [tutto | solo ...]»: il giornale vero, con le testate iniziali e l'assistente dell'utente
+        static void RealNews(string cmd)
         {
-            string dir = Path.Combine(Path.GetTempPath(), "lince-giornale-prova");
+            string dir = Path.Combine(Path.GetTempPath(), "lince-giornale-prova-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
+            Settings.Load();   // l'assistente dell'utente
             var term = new Terminal(100, 30) { MaxScrollback = 100000 };
-            var s = new LinceSession(term, Path.Combine(dir, "storia.txt")) { NewsFile = Path.Combine(dir, "giornale.txt") };
+            var s = new LinceSession(term, Path.Combine(dir, "storia.txt")) { NewsFile = Path.Combine(dir, "giornale.txt"), TasteFile = Path.Combine(dir, "gusti.txt") };
             File.Delete(s.NewsFile);
             s.Output += t => { lock (term.Sync) term.Feed(t); };
             s.Start(100, 30);
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            s.Send("giornale\r");
-            while (s.Busy && sw.ElapsedMilliseconds < 60000) Thread.Sleep(20);
+            s.Send(cmd + "\r");
+            while (s.Busy && sw.ElapsedMilliseconds < 180000) Thread.Sleep(20);
             long ms = sw.ElapsedMilliseconds;
             Thread.Sleep(100);
             lock (term.Sync) Console.WriteLine(term.Text(0, term.DocLines));
             Console.WriteLine(ms + " ms");
             s.Close();
+            Directory.Delete(dir, true);
         }
 
         // Con "test-lince.bat rete": una ricerca vera su DuckDuckGo e una pagina vera

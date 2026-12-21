@@ -19,7 +19,7 @@ function Join-Literals([string]$s) {
 }
 
 $keys = New-Object System.Collections.Generic.List[string]
-foreach ($f in 'CorbolPrompt.cs', 'Tabs.cs', 'Pty.cs', 'TermView.cs', 'LispRepl.cs', 'LispLib.cs', 'LispData.cs', 'LispAi.cs', 'LispWin.cs', 'Favorites.cs', 'Welcome.cs', 'Ai.cs', 'AiLocal.cs', 'Updater.cs', 'Setup.cs', 'Undo.cs', 'UndoForm.cs', 'TableParse.cs', 'TableForm.cs', 'TableChart.cs', 'SaveTab.cs', 'Lince.cs', 'LinceHtml.cs', 'LinceNews.cs', 'LinceAgent.cs', 'LispAgent.cs', 'LispDocs.cs', 'LispBrain.cs', 'LispBrainFn.cs', 'LispBrainMap.cs', 'Docs.cs', 'CorbolAi.cs', 'CorbolAiForm.cs', 'AiHost.cs', 'AiSent.cs', 'Remember.cs') {
+foreach ($f in 'CorbolPrompt.cs', 'Tabs.cs', 'Pty.cs', 'TermView.cs', 'LispRepl.cs', 'LispLib.cs', 'LispData.cs', 'LispAi.cs', 'LispWin.cs', 'Favorites.cs', 'Welcome.cs', 'Ai.cs', 'AiLocal.cs', 'Updater.cs', 'Setup.cs', 'Undo.cs', 'UndoForm.cs', 'TableParse.cs', 'TableForm.cs', 'TableChart.cs', 'SaveTab.cs', 'Lince.cs', 'LinceHtml.cs', 'LinceNews.cs', 'LinceEdition.cs', 'LinceAgent.cs', 'LispAgent.cs', 'LispDocs.cs', 'LispBrain.cs', 'LispBrainFn.cs', 'LispBrainMap.cs', 'Docs.cs', 'CorbolAi.cs', 'CorbolAiForm.cs', 'AiHost.cs', 'AiSent.cs', 'Remember.cs') {
     $src = Get-Content -Raw -Encoding UTF8 (Join-Path $root $f)
     foreach ($m in $call.Matches($src)) {
         $k = Join-Literals $m.Groups['en'].Value

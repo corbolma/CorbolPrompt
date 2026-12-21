@@ -304,7 +304,7 @@ namespace CorbolPrompt
             public bool Html;
             public LincePage Page;
             public bool Whole;
-            public string News;                   // il giornale: la sezione, "" = tutte; null = una pagina qualunque
+            public string News;                   // il giornale: quale parte (vedi NewsAll); null = una pagina qualunque
             public bool Guessed;                  // dominio scritto senza https://: se la connessione sicura non va, si prova http
         }
         readonly List<Visit> visits = new List<Visit>();
@@ -443,6 +443,9 @@ namespace CorbolPrompt
                 if (rest.Length == 0) return "news:";
                 var only = Regex.Match(rest, @"^(?:solo|only)\s+(.+)$", RegexOptions.IgnoreCase);
                 if (only.Success) return "news:" + only.Groups[1].Value.Trim();
+                if (Regex.IsMatch(rest, "^(tutto|all)$", RegexOptions.IgnoreCase)) return "news:*";
+                var taste = Regex.Match(rest, @"^(?:gusti|tastes)(?:\s+(.+))?$", RegexOptions.IgnoreCase);
+                if (taste.Success) return "tastes:" + taste.Groups[1].Value.Trim();
             }
             if ((first == "testate" || first == "feeds") && Regex.IsMatch(rest, @"^((aggiungi|togli|add|remove)\b.*)?$", RegexOptions.IgnoreCase)) return "sources:" + rest;
             string ai;
@@ -523,6 +526,7 @@ namespace CorbolPrompt
             if (kind == "agent") return Agent(arg);
             if (kind == "scrape") return Scrape(arg);
             if (kind == "news") return News(arg, out pageStart);
+            if (kind == "tastes") return Tastes(arg);
             if (kind == "sources") return Sources(arg);
             // comandi
             string name = arg, num = null;
@@ -541,6 +545,7 @@ namespace CorbolPrompt
                 case "reload":
                     if (cur == null) return NoPage();
                     cur.Body = null;
+                    if (cur.News != null) { lastNews = null; editions.Clear(); }   // il giornale si rifà da capo
                     return ShowVisit(cur, out pageStart);
                 case "page":
                     if (cur == null) return NoPage();
@@ -784,7 +789,7 @@ namespace CorbolPrompt
             pageStart = -1;
             if (v.Body == null && v.News != null)
             {
-                v.Body = NewsBody(v.News, v.Page != null);   // già mostrato una volta: «ricarica» rilegge le testate
+                v.Body = NewsBody(v.News);
                 if (v.Body == null) return cancel ? 130 : 1;
             }
             else if (v.Body == null)
@@ -1038,7 +1043,8 @@ namespace CorbolPrompt
                 new[] { L.T("indirizzo", "address"), L.T("apre la pagina: esempio.it, https://…, un file .html", "opens the page: example.com, https://…, an .html file") },
                 new[] { L.T("parole", "words"), L.T("cerca con DuckDuckGo (o «cerca …» per cercare un indirizzo)", "searches with DuckDuckGo (or “search …” to search for an address)") },
                 new[] { L.T("numero", "number"), L.T("apre il link con quel numero; anche Ctrl+clic su [n]", "opens the link with that number; also Ctrl+click on [n]") },
-                new[] { L.T("giornale", "newspaper"), L.T("le notizie di oggi dalle tue testate, per sezione; «giornale solo hardware» per una sezione intera, «r» per rileggerle", "today's news from your sources, by section; “newspaper only hardware” for a whole section, “r” to read them again") },
+                new[] { L.T("giornale", "newspaper"), L.T("le notizie di oggi scelte dall'IA secondo i tuoi gusti; «giornale tutto» le mostra tutte, «giornale solo hardware» una sezione intera o un argomento, «r» lo rifà", "today's news chosen by the AI for your tastes; “newspaper all” shows everything, “newspaper only hardware” a whole section or a topic, “r” makes it again") },
+                new[] { L.T("giornale gusti", "newspaper tastes"), L.T("cosa ti interessa e cosa no, con parole tue; «giornale gusti ...» lo cambia", "what interests you and what does not, in your own words; “newspaper tastes ...” changes it") },
                 new[] { L.T("testate", "feeds"), L.T("le testate del giornale; «testate aggiungi sito sezione», «testate togli n»", "the newspaper's sources; “feeds add site section”, “feeds remove n”") },
                 new[] { L.T("i, a", "b, f"), L.T("indietro, avanti (anche b, f)", "back, forward (also i, a)") },
                 new[] { "+", L.T("altri risultati della ricerca", "more search results") },

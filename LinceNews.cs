@@ -1,7 +1,8 @@
 // Il giornale di WebLince: le notizie dai feed (RSS e Atom) delle testate scelte dall'utente, divise per sezione.
 // - NewsList: l'elenco delle testate, un file di testo che si può modificare a mano (giornale.txt);
 // - NewsFeed: legge un feed e ne fa notizie (titolo, indirizzo, sommario, ora);
-// - LinceSession: i comandi «giornale», «giornale solo <sezione>», «testate», «testate aggiungi», «testate togli».
+// - LinceSession: i comandi «giornale tutto», «giornale solo <sezione>», «testate», «testate aggiungi», «testate togli».
+// La scelta delle notizie con l'IA («giornale» da solo) è in LinceEdition.cs.
 // Quello che arriva dai feed è testo del web: si pulisce (HtmlDoc.Clean) e si mostra sempre come testo, mai come HTML.
 // Compatibile con il compilatore csc di .NET Framework 4.x (C# 5).
 using System;
@@ -372,7 +373,7 @@ namespace CorbolPrompt
         public string NewsFile = Path.Combine(Settings.Dir, "giornale.txt");
 
         const string NewsUrl = "weblince:giornale";
-        const int PerSource = 6;   // nel giornale intero; «giornale solo sezione» le mostra tutte
+        const int PerSource = 6;   // in «giornale tutto»; «giornale solo sezione» le mostra tutte
 
         class NewsCatch
         {
@@ -404,26 +405,29 @@ namespace CorbolPrompt
             return names.FirstOrDefault(n => n.Equals(what, cmp)) ?? names.FirstOrDefault(n => n.StartsWith(what, cmp)) ?? names.FirstOrDefault(n => n.IndexOf(what, cmp) >= 0);
         }
 
-        // «giornale [solo sezione]»: una pagina come le altre, con i link numerati
+        // «giornale [tutto | solo sezione o argomento]»: una pagina come le altre, con i link numerati
         int News(string only, out long pageStart)
         {
             pageStart = -1;
-            var sources = NewsList.Parse(NewsText());
-            string section = null;
-            if (only.Length > 0 && (section = FindSection(sources, only)) == null)
-            {
-                Fail(L.F("Non c'è la sezione «{0}». Ci sono: {1}.", "There is no section “{0}”. There are: {1}.", only, string.Join(", ", sources.Select(s => s.Section).Distinct())));
-                return 1;
-            }
-            return Navigate(new Visit { Url = NewsUrl, News = section ?? "", Whole = true, Html = true }, true, out pageStart);
+            // se non è una sezione è un argomento: lo cerca l'IA fra tutte le notizie
+            string what = only.Length == 0 || only == NewsAll ? only : FindSection(NewsList.Parse(NewsText()), only) ?? "?" + only;
+            return Navigate(new Visit { Url = NewsUrl, News = what, Whole = true, Html = true }, true, out pageStart);
         }
 
         // Il contenuto della pagina del giornale; null se interrotto o se non c'è niente da mostrare (già detto)
-        string NewsBody(string section, bool fresh)
+        string NewsBody(string what)
+        {
+            if (what.Length == 0 || what[0] == '?') return EditionBody(what.TrimStart('?'));
+            var c = Catch();
+            return c == null ? null : NewsHtml(c.Items, c.Sources, what == NewsAll ? "" : what, c.Failed, c.When);
+        }
+
+        // Le notizie di tutte le testate, lette al massimo 10 minuti fa; null come sopra
+        NewsCatch Catch()
         {
             string text = NewsText();
             var c = lastNews;
-            if (fresh || c == null || c.List != text || DateTime.Now - c.When > TimeSpan.FromMinutes(10))
+            if (c == null || c.List != text || DateTime.Now - c.When > TimeSpan.FromMinutes(10))
             {
                 c = Collect(text);
                 if (cancel) { Dim(L.T("Interrotto.", "Stopped.")); return null; }
@@ -435,7 +439,7 @@ namespace CorbolPrompt
                 }
                 lastNews = c;
             }
-            return NewsHtml(c.Items, c.Sources, section, c.Failed, c.When);
+            return c;
         }
 
         NewsCatch Collect(string text)
@@ -503,8 +507,7 @@ namespace CorbolPrompt
         internal static string NewsHtml(List<NewsItem> items, List<NewsSource> sources, string section, List<string> failed, DateTime now)
         {
             Func<string, string> e = WebUtility.HtmlEncode;
-            var ci = CultureInfo.GetCultureInfo(L.T("it", "en"));
-            var sb = new StringBuilder("<html><head><title>" + e(L.T("Il mio giornale", "My newspaper") + " · " + now.ToString(L.T("dddd d MMMM yyyy", "dddd, MMMM d, yyyy"), ci)) + "</title></head><body>");
+            var sb = new StringBuilder(NewsHead(now, ""));
             foreach (var name in sources.Select(s => s.Section).Distinct())
             {
                 if (section.Length > 0 && name != section) continue;
@@ -521,8 +524,18 @@ namespace CorbolPrompt
                 }
                 if (show.Count < of.Count) sb.Append("<p><s>").Append(e(L.F("… altre {0}: «giornale solo {1}»", "… {0} more: “newspaper only {1}”", of.Count - show.Count, name.ToLower()))).Append("</s></p>");
             }
-            if (failed.Count > 0) sb.Append("<hr><p><s>").Append(e(L.T("Testate non lette: ", "Sources not read: ") + string.Join("; ", failed))).Append("</s></p>");
-            return sb.Append("</body></html>").ToString();
+            return sb.Append(NewsTail(failed)).ToString();
+        }
+
+        static string NewsHead(DateTime now, string topic)
+        {
+            return "<html><head><title>" + WebUtility.HtmlEncode(L.T("Il mio giornale", "My newspaper") + (topic.Length > 0 ? ": " + topic : "") + " · "
+                + now.ToString(L.T("dddd d MMMM yyyy", "dddd, MMMM d, yyyy"), CultureInfo.GetCultureInfo(L.T("it", "en")))) + "</title></head><body>";
+        }
+
+        static string NewsTail(List<string> failed)
+        {
+            return (failed.Count > 0 ? "<hr><p><s>" + WebUtility.HtmlEncode(L.T("Testate non lette: ", "Sources not read: ") + string.Join("; ", failed)) + "</s></p>" : "") + "</body></html>";
         }
 
         // «testate», «testate aggiungi indirizzo [sezione]», «testate togli n»
