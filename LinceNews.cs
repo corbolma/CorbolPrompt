@@ -384,6 +384,7 @@ namespace CorbolPrompt
             public List<string> Failed = new List<string>();
         }
         NewsCatch lastNews;
+        const int NewsStack = 16 * 1024 * 1024;   // come il thread di WebLince: leggere e disegnare l'HTML è ricorsivo
         readonly List<HttpWebRequest> newsRequests = new List<HttpWebRequest>();
 
         string NewsText()
@@ -460,7 +461,7 @@ namespace CorbolPrompt
                     while (!cancel && (i = Interlocked.Increment(ref next)) < c.Sources.Count)
                         try { got[i] = ReadSource(c.Sources[i], c.When, out errors[i]); }
                         catch (Exception ex) { errors[i] = ex.Message; }
-                }) { IsBackground = true, Name = "giornale" };
+                }, NewsStack) { IsBackground = true, Name = "giornale" };
                 th.Start();
                 threads.Add(th);
             }

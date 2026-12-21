@@ -486,6 +486,20 @@ namespace CorbolPrompt
             jobs.Add("url:" + url);
         }
 
+        // «giornale», chiesto dall'app (menu ⋯ o avviso)
+        public void Newspaper()
+        {
+            if (busy) return;
+            lock (edLock)
+            {
+                buf.Clear(); pos = 0;
+                Render();
+                Emit("\x1b[90m" + L.T("giornale", "newspaper") + "\x1b[0m\n");
+                busy = true;
+            }
+            jobs.Add("news:");
+        }
+
         void WorkLoop()
         {
             foreach (var job in jobs.GetConsumingEnumerable())

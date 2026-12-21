@@ -224,6 +224,8 @@ Al prompt `weblince>` si scrive:
 - `fuori` apre l'edizione nel browser di Windows, impaginata come un quotidiano.
 - `giornale ieri` riapre l'edizione di ieri; `giornale archivio` elenca tutte quelle fatte e `giornale archivio 3` apre la terza. Sono file HTML nella cartella `giornale`: per toglierne una basta cancellare il file.
 
+**Già pronto ogni giorno.** Dal menu **⋯ → Giornale → Preparalo da solo ogni giorno** CorbolPrompt fa l'edizione da solo, la prima volta che è aperto nella giornata (dalle 5 in poi), mentre tu lavori; vale anche se lo lasci aperto la notte. Quando è pronta, una notifica di Windows mostra i titoli della prima pagina: un clic apre il giornale. All'inizio è spento, perché usa due richieste al giorno anche se poi non lo leggi. Se l'assistente dà errore ci riprova più tardi, al massimo 3 volte al giorno. **⋯ → Giornale → Apri il giornale di oggi** lo apre in una scheda WebLince, e se non c'è ancora lo fa.
+
 Accanto a una notizia può esserci **articolo non letto**: la pagina non si è aperta o è a pagamento, e il testo viene solo dal sommario della testata.
 
 Ogni edizione usa **due richieste** all'assistente: per la scelta gli arrivano i tuoi gusti e l'elenco di titoli e sommari, per i riassunti il testo degli articoli scelti. Per la scelta l'IA risponde con i numeri delle notizie: indirizzi, testate e ore li mette WebLince, quindi non può inventarli. I titoli tradotti e i riassunti però li scrive lei e può sbagliare: per i particolari fa fede l'articolo. Se l'assistente è spento o dà errore, si vedono tutte le notizie.

@@ -171,15 +171,109 @@ namespace CorbolPrompt
         }
     }
 
+    // Il giornale già pronto: se l'utente lo ha chiesto (spento all'inizio: usa due richieste al giorno), l'app lo prepara
+    // da sola la prima volta che è aperta nella giornata, in un thread a parte, e poi avvisa. Un controllo ogni 10 minuti:
+    // vale anche per l'app lasciata aperta la notte, e se all'avvio internet non c'è ancora.
+    static class MorningNews
+    {
+        public const string Key = "news.daily", TriesKey = "news.daily.tries";
+        const int FirstHour = 5, MaxTries = 3;   // al massimo 3 tentativi al giorno che arrivano all'IA
+
+        public static bool On { get { return Settings.Get(Key, false); } }
+
+        static int running;
+        static volatile LinceSession working;
+
+        // È ora di farlo? tries = "2026-12-21 2", i tentativi già fatti
+        public static bool Due(DateTime now, string dir, string tries)
+        {
+            return now.Hour >= FirstHour && !File.Exists(LinceSession.TodayFile(dir, now)) && Tries(now, tries) < MaxTries;
+        }
+
+        static int Tries(DateTime now, string tries)
+        {
+            int n;
+            var p = (tries ?? "").Split(' ');
+            return p.Length == 2 && p[0] == Day(now) && int.TryParse(p[1], out n) ? n : 0;
+        }
+
+        public static string OneMore(DateTime now, string tries) { return Day(now) + " " + (Tries(now, tries) + 1); }
+
+        static string Day(DateTime d) { return d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
+
+        // Dal thread dell'interfaccia. ready (sullo stesso thread) riceve i titoli della prima pagina
+        public static void Check(global::System.Windows.Forms.Control ui, Action<List<string>> ready)
+        {
+            var now = DateTime.Now;
+            string missing;
+            if (!On || !Due(now, LinceSession.DefaultNewsDir, Settings.Get(TriesKey, "")) || AiSettings.Create(out missing) == null) return;
+            if (Interlocked.Exchange(ref running, 1) == 1) return;
+            var th = new Thread(() =>
+            {
+                bool done = false;
+                var s = new LinceSession(null);
+                working = s;
+                try { done = Make(s, now); }
+                catch { }
+                finally { working = null; running = 0; }
+                try
+                {
+                    ui.BeginInvoke((Action)(() =>
+                    {
+                        if (s.AskedAi && !done) { Settings.Set(TriesKey, OneMore(now, Settings.Get(TriesKey, ""))); Settings.Save(); }
+                        if (done) ready(s.FrontTitles);
+                    }));
+                }
+                catch { }   // la finestra si è chiusa
+            }, 16 * 1024 * 1024) { IsBackground = true, Name = "giornale del mattino", Priority = ThreadPriority.BelowNormal };
+            th.Start();
+        }
+
+        // Con più CorbolPrompt aperti lo fa uno solo
+        public static bool Make(LinceSession s, DateTime now)
+        {
+            using (var one = new Mutex(false, "CorbolPrompt.giornale"))
+            {
+                bool mine;
+                try { mine = one.WaitOne(0); } catch (AbandonedMutexException) { mine = true; }
+                if (!mine) return false;
+                try { return !File.Exists(LinceSession.TodayFile(s.NewsDir, now)) && s.MakeEdition(); }
+                finally { one.ReleaseMutex(); }
+            }
+        }
+
+        // L'app si chiude: si ferma anche la richiesta all'IA
+        public static void Stop()
+        {
+            var s = working;
+            if (s != null) s.StopEdition();
+        }
+    }
+
     partial class LinceSession
     {
+        public static string DefaultNewsDir { get { return Path.Combine(Settings.Dir, "giornale"); } }
+        public static string TodayFile(string dir, DateTime day) { return Path.Combine(dir, EditionFile(day, "")); }
+
+        public bool AskedAi;                                    // è partita almeno una richiesta all'IA
+        public List<string> FrontTitles = new List<string>();   // dell'ultima edizione fatta: la prima pagina, o le prime notizie
+
+        // L'edizione di oggi senza mostrarla (nessuno ascolta Output); true se ora è nell'archivio
+        public bool MakeEdition()
+        {
+            var v = new Visit { Url = NewsUrl, News = "" };
+            return EditionBody(v, "") != null && v.NewsPath != null;
+        }
+
+        public void StopEdition() { Interrupt(); }
+
         // per i test: un altro file dei gusti
         public string TasteFile = Path.Combine(Settings.Dir, "giornale-gusti.txt");
 
         const string NewsAll = "*";   // Visit.News: "" = l'edizione, "*" = tutte le notizie, "?argomento" = edizione su un argomento, altrimenti la sezione
 
         // per i test: un'altra cartella dell'archivio
-        public string NewsDir = Path.Combine(Settings.Dir, "giornale");
+        public string NewsDir = DefaultNewsDir;
         bool remakeEdition;   // «r»: l'edizione di oggi già fatta non vale
 
         // Il file dell'edizione di un giorno: 2026-12-21.html, 2026-12-21 intelligenza artificiale.html
@@ -300,6 +394,7 @@ namespace CorbolPrompt
                 return null;
             }
             if (!Summarize(engine, picks, language)) { Dim(L.T("Interrotto.", "Stopped.")); return null; }
+            FrontTitles = (picks.Any(p => p.Front) ? picks.Where(p => p.Front) : picks.Take(NewsEditor.MaxFront)).Select(p => p.Title).ToList();
             string html = EditionHtml(picks, c, topic, sent.Count, mark);
             try
             {
@@ -315,6 +410,7 @@ namespace CorbolPrompt
         AiResult AskEditor(IAiEngine engine, string system, string user, string doing)
         {
             Emit("\x1b[90m… " + doing + "\x1b[0m");
+            AskedAi = true;
             var stop = new CancellationTokenSource();
             agentCancel = stop;
             if (cancel) stop.Cancel();
@@ -328,7 +424,7 @@ namespace CorbolPrompt
         {
             int room = engine.SendsTextOutside ? 5000 : 1000;
             Emit("\x1b[90m… " + L.F("apro i {0} articoli scelti", "opening the {0} chosen articles", picks.Count) + "\x1b[0m");
-            var threads = picks.Select(p => new Thread(() => { try { p.Article = ArticleText(p.Item, room); } catch { } }) { IsBackground = true, Name = "giornale" }).ToList();
+            var threads = picks.Select(p => new Thread(() => { try { p.Article = ArticleText(p.Item, room); } catch { } }, NewsStack) { IsBackground = true, Name = "giornale" }).ToList();
             foreach (var t in threads) t.Start();
             foreach (var t in threads) t.Join();
             Emit("\r\x1b[2K");

@@ -224,6 +224,8 @@ At the `weblince>` prompt you type:
 - `out` opens the edition in the Windows browser, laid out like a newspaper.
 - `newspaper yesterday` opens yesterday's edition again; `newspaper archive` lists all those made and `newspaper archive 3` opens the third. They are HTML files in the `giornale` folder: to remove one, just delete the file.
 
+**Ready every day.** From the menu **⋯ → Newspaper → Prepare it by itself every day**, CorbolPrompt makes the edition by itself the first time it is open in the day (from 5 am on), while you work; this also holds if you leave it open overnight. When it is ready, a Windows notification shows the front page titles: a click opens the newspaper. It starts off, because it uses two requests a day even if you then do not read it. If the assistant fails it tries again later, at most 3 times a day. **⋯ → Newspaper → Open today's newspaper** opens it in a WebLince tab, and makes it if it is not there yet.
+
 A story may be marked **article not read**: the page did not open or is behind a paywall, and the text comes only from the source's summary.
 
 Each edition uses **two requests** to the assistant: for the choice it receives your tastes and the list of titles and summaries, for the summaries the text of the chosen articles. For the choice, the AI answers with the numbers of the stories: addresses, sources and times are put there by WebLince, so it cannot invent them. It does write the translated titles and the summaries, though, and can make mistakes: for the details, trust the article. If the assistant is off or fails, you see all the news.

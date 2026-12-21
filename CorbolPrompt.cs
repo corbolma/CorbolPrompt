@@ -449,6 +449,11 @@ namespace CorbolPrompt
                 UpdateService();
                 Updater.CheckIfDue(this);
                 CleanupUndoStore();
+                // il giornale di oggi già pronto, se l'utente lo ha chiesto: dopo l'avvio, e poi un controllo ogni 10 minuti
+                var news = new System.Windows.Forms.Timer { Interval = 15000 };
+                news.Tick += delegate { news.Interval = 600000; CheckNewspaper(); };
+                news.Start();
+                FormClosed += delegate { news.Dispose(); MorningNews.Stop(); };
                 // presentazione al primo avvio (una volta sola)
                 if (!Settings.Get("welcome", false))
                 {
@@ -1047,6 +1052,26 @@ namespace CorbolPrompt
             Activate(target);
             Activate();
             target.View.SendInput(code + "\r");
+            target.View.Focus();
+        }
+
+        void CheckNewspaper()
+        {
+            MorningNews.Check(this, titles =>
+            {
+                string text = string.Join("\n", titles.Select(t => "· " + t));
+                if (text.Length > 230) text = text.Substring(0, 229) + "…";   // Windows ne accetta 255
+                ShowNotice(null, L.T("Il tuo giornale di oggi è pronto", "Your newspaper for today is ready"), text, false, OpenNewspaper);
+            });
+        }
+
+        // Il giornale in una scheda WebLince: la prima libera, o una nuova
+        void OpenNewspaper()
+        {
+            var target = Tabs.FirstOrDefault(t => t.Shell.IsLince && !t.Exited && t.Session is LinceSession && !((LinceSession)t.Session).Busy) ?? NewTab(ShellInfo.Find("lince"), cur != null ? cur.Cwd : null);
+            Activate(target);
+            var s = target.Session as LinceSession;
+            if (s != null) s.Newspaper();
             target.View.Focus();
         }
 
@@ -1686,6 +1711,24 @@ namespace CorbolPrompt
                     saverItem.DropDownItems.Add(new ToolStripMenuItem(L.F("Dopo {0} minuti", "After {0} minutes", now)) { Checked = true });
             };
             saverItem.DropDownItems.Add("-");   // perché compaia la freccia del sottomenu
+            var newsItem = new ToolStripMenuItem(L.T("Giornale", "Newspaper"));
+            var newsOpen = new ToolStripMenuItem(L.T("Apri il giornale di oggi", "Open today's newspaper"));
+            newsOpen.Click += delegate { OpenNewspaper(); };
+            var newsDaily = new ToolStripMenuItem(L.T("Preparalo da solo ogni giorno (2 richieste all'assistente)", "Prepare it by itself every day (2 assistant requests)"));
+            newsDaily.Click += delegate
+            {
+                string missing = null;
+                if (!MorningNews.On && AiSettings.Create(out missing) == null)
+                {
+                    MessageBox.Show(this, missing ?? L.T("Nessun assistente configurato.", "No assistant configured."), L.T("Giornale", "Newspaper"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                Settings.Set(MorningNews.Key, !MorningNews.On);
+                Settings.Save();
+                CheckNewspaper();
+            };
+            newsItem.DropDownItems.AddRange(new ToolStripItem[] { newsOpen, newsDaily });
+            newsItem.DropDownOpening += delegate { newsDaily.Checked = MorningNews.On; };
             var undoItem = new ToolStripMenuItem(L.T("Mostra i file cambiati dai comandi (Annulla)", "Show files changed by commands (Undo)")) { Checked = Settings.Get("undo.enabled", true), CheckOnClick = true };
             undoItem.CheckedChanged += delegate { Settings.Set("undo.enabled", undoItem.Checked); Settings.Save(); SetUndoEnabled(undoItem.Checked); };
             var welcome = new ToolStripMenuItem(L.T("Benvenuto...", "Welcome tour..."));
@@ -1709,7 +1752,7 @@ namespace CorbolPrompt
                 dd.AddRange(new ToolStripItem[] { upd, new ToolStripSeparator() });
             }
             dd.AddRange(new ToolStripItem[] { newSub, defShell, openIn, sendText, new ToolStripSeparator(), aiSettings, new ToolStripSeparator(), bigger, smaller, normal,
-                                              new ToolStripSeparator(), findItem, printItem, saveItem, tileItem, bcItem, lang, showBar, notify, saverItem, undoItem, new ToolStripSeparator(), welcome, guide, lispGuide, keys, new ToolStripSeparator(), check, autoUpd, about });
+                                              new ToolStripSeparator(), findItem, printItem, saveItem, tileItem, bcItem, lang, showBar, notify, newsItem, saverItem, undoItem, new ToolStripSeparator(), welcome, guide, lispGuide, keys, new ToolStripSeparator(), check, autoUpd, about });
         }
 
         void SetLanguage(string code)
@@ -2763,6 +2806,7 @@ namespace CorbolPrompt
 
         NotifyIcon notifier;
         TermTab notifyTab;
+        Action notifyAction;   // cosa fare al clic, oltre a tornare alla finestra
         const int LongCommandSeconds = 10;
 
         // Un comando lungo (almeno 10 s) è finito: se la scheda non è quella attiva le compare un pallino;
@@ -2791,18 +2835,20 @@ namespace CorbolPrompt
         }
 
         // Notifica di Windows; un clic riporta alla scheda
-        void ShowNotice(TermTab tab, string title, string text, bool warning)
+        void ShowNotice(TermTab tab, string title, string text, bool warning, Action onClick = null)
         {
             if (closing) return;
             if (notifier == null)
             {
                 notifier = new NotifyIcon { Icon = Icon, Text = "CorbolPrompt" };
-                notifier.BalloonTipClicked += delegate { BringBack(notifyTab); };
-                notifier.Click += delegate { BringBack(notifyTab); };
+                EventHandler click = delegate { var act = notifyAction; notifyAction = null; BringBack(notifyTab); if (act != null) act(); };
+                notifier.BalloonTipClicked += click;
+                notifier.Click += click;
                 notifier.BalloonTipClosed += delegate { notifier.Visible = false; };
                 FormClosed += delegate { notifier.Visible = false; notifier.Dispose(); };
             }
             notifyTab = tab;
+            notifyAction = onClick;
             notifier.Visible = true;
             // il testo di un fumetto non può essere vuoto
             notifier.ShowBalloonTip(8000, title.Length > 0 ? title : "CorbolPrompt", text.Length > 0 ? text : " ", warning ? ToolTipIcon.Warning : ToolTipIcon.Info);

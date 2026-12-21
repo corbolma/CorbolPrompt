@@ -1209,10 +1209,33 @@ namespace CorbolPrompt
                 Check("archivio: apre", run("giornale archivio 2").Contains("Notizia vecchia"), true);
                 Check("archivio: ricarica rilegge il file", run("r").Contains("Notizia vecchia") && ai.Seen.Count == 2, true);
                 Check("archivio: numero sbagliato", run("giornale archivio 7").Contains("in the archive are 2"), true);
+                // il giornale preparato dall'app
+                Check("mattino: con l'edizione di oggi non serve", MorningNews.Due(DateTime.Today.AddHours(9), s.NewsDir, "") || MorningNews.Make(s, DateTime.Now), false);
+                string empty = Path.Combine(dir, "mattino"), day = DateTime.Now.ToString("yyyy-MM-dd");
+                Check("mattino: quando", string.Join(",", new[] { MorningNews.Due(DateTime.Today.AddHours(9), empty, ""), MorningNews.Due(DateTime.Today.AddHours(3), empty, ""), MorningNews.Due(DateTime.Today.AddHours(9), empty, day + " 2"),
+                    MorningNews.Due(DateTime.Today.AddHours(9), empty, day + " 3"), MorningNews.Due(DateTime.Today.AddHours(9), empty, "2020-01-01 3") }), "True,False,True,False,True");
+                Check("mattino: tentativi", MorningNews.OneMore(DateTime.Now, "2020-01-01 3") + "|" + MorningNews.OneMore(DateTime.Now, day + " 1"), day + " 1|" + day + " 2");
+                var ai2 = new FakeAi();
+                ai2.Replies.Add(ai.Replies[0]); ai2.Replies.Add(ai.Replies[1]);
+                var quiet = new LinceSession(null) { NewsFile = s.NewsFile, TasteFile = s.TasteFile, NewsDir = empty, AgentProvider = () => ai2 };
+                Check("mattino: fatto", MorningNews.Make(quiet, DateTime.Now) + "|" + quiet.AskedAi + "|" + string.Join(",", quiet.FrontTitles) + "|" + File.Exists(LinceSession.TodayFile(empty, DateTime.Now)), "True|True|Seconda tradotta|True");
+                var broken = new LinceSession(null) { NewsFile = s.NewsFile, TasteFile = s.TasteFile, NewsDir = Path.Combine(dir, "rotto"), AgentProvider = () => { var x = new FakeAi(); x.Replies.Add("boh"); return x; } };
+                Check("mattino: IA che sbaglia, niente edizione", MorningNews.Make(broken, DateTime.Now) + "|" + broken.AskedAi, "False|True");
+                var other2 = false;
+                using (var held = new Mutex(false, "CorbolPrompt.giornale"))
+                {
+                    held.WaitOne();
+                    var t2 = new Thread(() => { other2 = MorningNews.Make(new LinceSession(null) { NewsFile = s.NewsFile, TasteFile = s.TasteFile, NewsDir = Path.Combine(dir, "due"), AgentProvider = () => ai2 }, DateTime.Now); });
+                    t2.Start(); t2.Join();
+                    held.ReleaseMutex();
+                }
+                Check("mattino: con due app lo fa una sola", other2 + "|" + ai2.Seen.Count, "False|2");
                 Check("giornale ieri, senza edizione", run("giornale ieri").Contains("did not make the newspaper yesterday"), true);
                 File.Copy(saved, Path.Combine(s.NewsDir, DateTime.Now.AddDays(-1).ToString("yyyy-MM-dd") + ".html"));
                 Check("giornale ieri", run("giornale ieri").Contains("Seconda tradotta[1]"), true);
-                run("giornale");
+                s.Newspaper();
+                var till = DateTime.Now.AddSeconds(10);
+                while (s.Busy && DateTime.Now < till) Thread.Sleep(20);
                 Check("edizione: apre la notizia giusta", run("4").Contains(u + "/s"), true);
                 Check("gusti", run("giornale gusti").Contains("mostly interested in computing"), true);
                 Check("gusti cambiati", run("giornale gusti solo gatti").Contains("Before they were: I am mostly") && run("giornale gusti").Contains("solo gatti"), true);
