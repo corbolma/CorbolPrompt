@@ -31,6 +31,7 @@ Test: `test-lisp.bat` (il Lisp, `tests\LispTests.cs`) e `test-undo.bat` (l'Annul
 | `ClickMove.cs` | il clic che sposta il cursore nel testo che si scrive (`test-click.bat`) |
 | `SaveTab.cs` | salvare la conversazione: file di Claude Code, Markdown in HTML, schermo a colori |
 | `TableParse.cs`, `TableForm.cs`, `TableChart.cs` | l'output come tabella: riconoscimento delle colonne e dei tipi; finestra della tabella; grafico a barre |
+| `LinceNews.cs` | il giornale di WebLince: testate, feed RSS e Atom, pagina delle notizie |
 | `Lince.cs`, `LinceHtml.cs`, `LinceAgent.cs` | WebLince, il browser testuale: scaricamento e comandi della scheda; lettura dell'HTML e disegno della pagina (link numerati, tabelle); l'agente |
 | `Welcome.cs` | presentazione del primo avvio e collegamenti alla guida |
 | `Updater.cs`, `Setup.cs` | aggiornamenti da GitHub e installer |

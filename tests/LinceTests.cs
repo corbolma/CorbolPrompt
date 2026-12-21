@@ -46,6 +46,12 @@ namespace CorbolPrompt
                 foreach (var k in p.Links.Take(40)) Console.WriteLine("[" + k.N + "] " + k.Url + "  " + k.Text);
                 return 0;
             }
+            if (args.Length > 0 && args[0] == "giornale")
+            {
+                if (args.Length > 1) L.Set(args[1]);
+                RealNews();
+                return 0;
+            }
             if (args.Length > 1 && args[0] == "lisp")
             {
                 var lisp = new Interp();
@@ -63,6 +69,7 @@ namespace CorbolPrompt
             Input();
             TableData();
             Session();
+            News();
             LispWeb();
             JsData();
             JsApi();
@@ -1055,6 +1062,128 @@ namespace CorbolPrompt
                 s.Close();
             }
             finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+
+        const string Rss = "<?xml version=\"1.0\"?><rss version=\"2.0\" xmlns:media=\"http://search.yahoo.com/mrss/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><channel><title>La Prova &amp; C.</title><link>http://x.it/</link>";
+
+        // Il giornale: feed, elenco delle testate, comandi
+        static void News()
+        {
+            string title;
+            var its = NewsFeed.Parse("\uFEFF" + Rss + "<item><title><![CDATA[Un <b>titolo</b> con vector<int> &egrave; qui]]></title><link>http://x.it/a?id=3&amp;utm_source=rss</link><media:title>FOTO</media:title>"
+                + "<description><![CDATA[<img src=x><p>Prima frase.</p><p>Seconda&nbsp;frase.</p>]]></description><pubDate>Mon, 21 Dec 2026 07:40:02 EST</pubDate></item>"
+                + "<item><title>Brutto</title><link>javascript:alert(1)</link></item><item><title>Senza link</title></item>"
+                + "<item><title>Due\x1b[31m&nbsp;x</title><guid>http://x.it/b</guid><dc:date>2026-12-21T10:00:00+01:00</dc:date><description>The post Due appeared first on Prova</description></item></channel></rss>", "http://x.it/feed", out title);
+            Check("feed: nome", title, "La Prova & C.");
+            Check("feed: solo notizie con un indirizzo web", its.Count, 2);
+            Check("feed: titolo", its[0].Title, "Un titolo con vector<int> è qui");
+            Check("feed: indirizzo", its[0].Url, "http://x.it/a?id=3");
+            Check("feed: sommario", its[0].Summary, "Prima frase. Seconda frase.");
+            Check("feed: ora con il fuso", its[0].When.ToUniversalTime(), new DateTime(2026, 12, 21, 12, 40, 2, DateTimeKind.Utc));
+            Check("feed: senza caratteri di controllo", its[1].Title, "Due[31m x");
+            Check("feed: guid come indirizzo", its[1].Url + "|" + its[1].Summary + "|" + its[1].When.ToUniversalTime().Hour, "http://x.it/b||9");
+            var atom = NewsFeed.Parse("<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>At</title><entry><title type=\"html\">A &amp;amp; B</title><link rel=\"edit\" href=\"/no\"/><link href=\"/si\"/><updated>2026-12-21T12:32:00Z</updated>"
+                + "<content type=\"xhtml\"><div xmlns=\"http://www.w3.org/1999/xhtml\">Testo <b>vero</b></div></content></entry></feed>", "https://y.it/f.atom", out title);
+            Check("atom", atom[0].Title + "|" + atom[0].Url + "|" + atom[0].Summary, "A & B|https://y.it/si|Testo vero");
+            Check("feed rotto a metà", NewsFeed.Parse(Rss + "<item><title>A</title><link>http://x.it/1</link></item><item><title>B</tit", "http://x.it/", out title).Count, 1);
+            Check("una pagina non è un feed", NewsFeed.Parse("<html><body>x</body></html>", "http://x.it/", out title), null);
+            Check("DTD ignorata", NewsFeed.Parse("<!DOCTYPE rss [<!ENTITY a SYSTEM \"file:///C:/Windows/win.ini\">]>" + Rss.Substring(21) + "<item><title>x&a;y</title><link>http://x.it/1</link></item></channel></rss>", "http://x.it/", out title)[0].Title.Contains("fonts"), false);
+            Check("data che non si capisce", NewsFeed.Date("ieri"), DateTime.MinValue);
+            Check("data impossibile", NewsFeed.Date("Mon, 31 Feb 2026 10:00:00 GMT"), DateTime.MinValue);
+            Check("sommario tagliato", NewsFeed.Summary("uno due tre quattro", 10), "uno due…");
+            Check("feed dichiarato", NewsFeed.FindIn("<html><head><link rel=\"alternate\" type=\"application/rss+xml\" href=\"/feed\"></head></html>", "https://a.it/x"), "https://a.it/feed");
+
+            var src = new NewsSource { Name = "S", Section = "X", Days = 3 };
+            var now = new DateTime(2026, 12, 21, 12, 0, 0);
+            var many = new List<NewsItem> { new NewsItem { Title = "vecchia", When = now.AddDays(-4) }, new NewsItem { Title = "ieri", When = now.AddDays(-1) }, new NewsItem { Title = "futura", When = now.AddHours(2) }, new NewsItem { Title = "senza data" } };
+            Check("recenti", string.Join(",", NewsFeed.Recent(many, src, now).Select(i => i.Title)), "futura,ieri,senza data");
+            var other = new NewsSource { Name = "T", Section = "X" };
+            var merged = NewsFeed.Merge(new[] { new NewsItem { Title = "Un titolo abbastanza lungo", Url = "http://a.it/1", Source = src }, new NewsItem { Title = "Un titolo, abbastanza lungo!", Url = "http://b.it/2", Source = other, Summary = "s" },
+                new NewsItem { Title = "Altro", Url = "https://www.a.it/1/", Source = other }, new NewsItem { Title = "Breve", Url = "http://a.it/3", Source = src }, new NewsItem { Title = "Breve", Url = "http://b.it/4", Source = other } });
+            Check("doppioni", merged.Count + "|" + string.Join(",", merged[0].Also) + "|" + merged[0].Summary, "3|T|s");
+
+            string list = "# mio\r\n[Uno]\r\nA | http://a.it/f | 2\r\n#B | http://b.it/f\r\n\r\n[Due]\r\nC | file:///c:/x\r\nD | https://d.it/f\r\n";
+            Check("testate", string.Join(";", NewsList.Parse(list).Select(s => s.Section + "/" + s.Name + "/" + s.Days)), "Uno/A/2;Due/D/1");
+            string plus = NewsList.Add(list, new NewsSource { Section = "uno", Name = "E", Url = "http://e.it/f", Days = 7 });
+            Check("testata aggiunta", plus.Contains("#B | http://b.it/f\r\nE | http://e.it/f | 7\r\n\r\n[Due]") && plus.StartsWith("# mio"), true);
+            Check("testata tolta", NewsList.Remove(plus, "http://e.it/f"), list);
+            Check("elenco iniziale", NewsList.Parse(NewsList.Defaults()).Count >= 12, true);
+
+            Check("classifica giornale", LinceSession.Classify("Giornale"), "news:");
+            Check("classifica giornale solo", LinceSession.Classify("giornale solo hardware"), "news:hardware");
+            Check("giornale di sicilia è una ricerca", LinceSession.Classify("giornale di sicilia"), "search:giornale di sicilia");
+            Check("classifica testate", LinceSession.Classify("testate") + "|" + LinceSession.Classify("testate togli 3") + "|" + LinceSession.Classify("testate di oggi"), "sources:|sources:togli 3|search:testate di oggi");
+
+            string dir = Path.Combine(Path.GetTempPath(), "lince-news-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string d = DateTime.UtcNow.AddMinutes(-5).ToString("r");
+                var pages = new Dictionary<string, string>();
+                string u = "http://127.0.0.1:" + StartServer(pages);
+                pages["/a"] = Rss + string.Concat(Enumerable.Range(1, 8).Select(i => "<item><title>Notizia " + i + "</title><link>" + u + "/n" + i + "</link><pubDate>" + d + "</pubDate><description>&lt;script&gt;x&lt;/script&gt;Sommario " + i + "</description></item>")) + "</channel></rss>";
+                pages["/b"] = Rss + "<item><title>Stelle &lt;i&gt;nuove&lt;/i&gt;</title><link>" + u + "/s</link><pubDate>" + d + "</pubDate></item></channel></rss>";
+                pages["/n1"] = "<html><head><title>Articolo uno</title></head><body><p>Il testo.</p></body></html>";
+                pages["/sito"] = "<html><head><link rel=\"alternate\" type=\"application/rss+xml\" href=\"/b\"></head><body>ciao</body></html>";
+                var term = new Terminal(100, 30);
+                var s = new LinceSession(term, Path.Combine(dir, "storia.txt")) { NewsFile = Path.Combine(dir, "giornale.txt") };
+                File.WriteAllText(s.NewsFile, "[Hardware]\nAlfa | " + u + "/a | 1\nRotta | " + u + "/manca | 1\n");
+                s.Output += t => { lock (term.Sync) term.Feed(t); };
+                s.Start(100, 30);
+                Func<string, string> run = cmd =>
+                {
+                    long before;
+                    lock (term.Sync) before = term.ScreenTop + term.CurY;
+                    s.Send(cmd + "\r");
+                    var until = DateTime.Now.AddSeconds(20);
+                    while (s.Busy && DateTime.Now < until) Thread.Sleep(20);
+                    Thread.Sleep(50);
+                    lock (term.Sync) return term.Text((int)before, term.DocLines);
+                };
+                string g = run("giornale");
+                Check("giornale", g.Contains("My newspaper") && g.Contains("Notizia 1[1]") && g.Contains("Alfa · ") && g.Contains("Sommario 1"), true);
+                Check("giornale: tagliato per testata", g.Contains("Notizia 6[6]") && !g.Contains("Notizia 7") && g.Contains("2 more: “newspaper only hardware”"), true);
+                Check("giornale: testata che non risponde", g.Contains("Sources not read: Rotta (404 Not Found)"), true);
+                Check("giornale: niente script", g.Contains("<script") || g.Contains("xSommario"), false);
+                Check("giornale: apre la notizia", run("1").Contains("Il testo."), true);
+                Check("giornale: indietro", run("i").Contains("Notizia 1[1]"), true);
+                Check("giornale solo", run("giornale solo hard").Contains("Notizia 8[8]"), true);
+                Check("giornale solo, sezione che non c'è", run("giornale solo cucina").Contains("There is no section “cucina”. There are: Hardware."), true);
+                Check("testate: aggiungi dal sito", run("testate aggiungi " + u + "/sito Astronomia").Contains("Added: La Prova & C., in the section Astronomia"), true);
+                Check("testate: doppia", run("testate aggiungi " + u + "/b").Contains("already in the list"), true);
+                Check("testate: pagina senza feed", run("testate aggiungi " + u + "/n1").Contains("There is no feed here"), true);
+                Check("testate: elenco", run("testate").Contains("3  La Prova & C."), true);
+                g = run("giornale");
+                Check("giornale: nuova testata, titolo senza tag", g.Contains("Astronomia") && g.Contains("Stelle nuove["), true);
+                pages["/b"] = pages["/b"].Replace("nuove", "vecchie");
+                Check("giornale: entro 10 minuti non si riscarica", run("giornale").Contains("Stelle nuove["), true);
+                Check("giornale: ricarica", run("r").Contains("Stelle vecchie["), true);
+                Check("fuori sul giornale", run("fuori").Contains("“out n” opens story n"), true);
+                Check("testate: togli", run("testate togli 2").Contains("Removed: Rotta") && !File.ReadAllText(s.NewsFile).Contains("Rotta"), true);
+                Check("testate: togli numero sbagliato", run("testate togli 9").Contains("from 1 to 2"), true);
+                s.Close();
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+
+        // «test-lince.bat giornale»: il giornale vero, con le testate iniziali italiane
+        static void RealNews()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "lince-giornale-prova");
+            Directory.CreateDirectory(dir);
+            var term = new Terminal(100, 30) { MaxScrollback = 100000 };
+            var s = new LinceSession(term, Path.Combine(dir, "storia.txt")) { NewsFile = Path.Combine(dir, "giornale.txt") };
+            File.Delete(s.NewsFile);
+            s.Output += t => { lock (term.Sync) term.Feed(t); };
+            s.Start(100, 30);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            s.Send("giornale\r");
+            while (s.Busy && sw.ElapsedMilliseconds < 60000) Thread.Sleep(20);
+            long ms = sw.ElapsedMilliseconds;
+            Thread.Sleep(100);
+            lock (term.Sync) Console.WriteLine(term.Text(0, term.DocLines));
+            Console.WriteLine(ms + " ms");
+            s.Close();
         }
 
         // Con "test-lince.bat rete": una ricerca vera su DuckDuckGo e una pagina vera

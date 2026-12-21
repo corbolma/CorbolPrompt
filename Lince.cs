@@ -304,6 +304,7 @@ namespace CorbolPrompt
             public bool Html;
             public LincePage Page;
             public bool Whole;
+            public string News;                   // il giornale: la sezione, "" = tutte; null = una pagina qualunque
             public bool Guessed;                  // dominio scritto senza https://: se la connessione sicura non va, si prova http
         }
         readonly List<Visit> visits = new List<Visit>();
@@ -436,6 +437,14 @@ namespace CorbolPrompt
             if (SearchWords.Contains(first) && rest.Length > 0) return "search:" + rest;
             if (first == "agente" || first == "agent") return rest.Length > 0 ? "agent:" + rest : "agent:";
             if (first == "estrai" || first == "extract" || first == "scrape") return "scrape:" + rest;
+            // il giornale; «giornale di sicilia» resta una ricerca
+            if (first == "giornale" || first == "newspaper")
+            {
+                if (rest.Length == 0) return "news:";
+                var only = Regex.Match(rest, @"^(?:solo|only)\s+(.+)$", RegexOptions.IgnoreCase);
+                if (only.Success) return "news:" + only.Groups[1].Value.Trim();
+            }
+            if ((first == "testate" || first == "feeds") && Regex.IsMatch(rest, @"^((aggiungi|togli|add|remove)\b.*)?$", RegexOptions.IgnoreCase)) return "sources:" + rest;
             string ai;
             if (AiWords.TryGetValue(first, out ai) && ((ai != "summary" && ai != "commands") || rest.Length == 0)) return "ai:" + ai + (rest.Length > 0 ? " " + rest : "");
             string cmd;
@@ -513,6 +522,8 @@ namespace CorbolPrompt
             if (kind == "ai") return AskAi(arg);
             if (kind == "agent") return Agent(arg);
             if (kind == "scrape") return Scrape(arg);
+            if (kind == "news") return News(arg, out pageStart);
+            if (kind == "sources") return Sources(arg);
             // comandi
             string name = arg, num = null;
             int sp = arg.IndexOf(' ');
@@ -561,6 +572,7 @@ namespace CorbolPrompt
                         string url;
                         if (num != null) { var k = LinkOf(int.Parse(num)); if (k == null) return 1; url = k.Url; }
                         else if (cur == null) return NoPage();
+                        else if (cur.News != null) { Dim(L.T("Il giornale lo fa WebLince: «fuori n» apre la notizia n nel browser.", "The newspaper is made by WebLince: “out n” opens story n in the browser.")); return 1; }
                         else url = cur.Query != null ? "https://duckduckgo.com/?q=" + Uri.EscapeDataString(cur.Query) : cur.Url;
                         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); Dim(L.F("Aperto nel browser: {0}", "Opened in the browser: {0}", url)); return 0; }
                         catch (Exception ex) { Fail(ex.Message); return 1; }
@@ -721,6 +733,7 @@ namespace CorbolPrompt
                 return 1;
             }
             if (p.IsSearch) { Dim(L.T("Questa è una ricerca: apri prima la pagina da cui estrarre i dati.", "This is a search: open the page to extract the data from first.")); return 1; }
+            if (p.Url == NewsUrl) { Dim(L.T("Il giornale non è un sito: apri prima una notizia, oppure «lisp» lo porta nella scheda Lisp.", "The newspaper is not a site: open a story first, or “lisp” takes it to the Lisp tab.")); return 1; }
             if (LispCodeHook == null) { Fail(L.T("La scheda Lisp non è disponibile qui.", "The Lisp tab is not available here.")); return 1; }
             string code = "(ai-scrape " + LispString(p.Url) + " " + LispString(what.Trim()) + ")";
             LispCodeHook(p, code);
@@ -769,7 +782,12 @@ namespace CorbolPrompt
         int ShowVisit(Visit v, out long pageStart)
         {
             pageStart = -1;
-            if (v.Body == null)
+            if (v.Body == null && v.News != null)
+            {
+                v.Body = NewsBody(v.News, v.Page != null);   // già mostrato una volta: «ricarica» rilegge le testate
+                if (v.Body == null) return cancel ? 130 : 1;
+            }
+            else if (v.Body == null)
             {
                 Dim(L.F("Apro {0}…", "Opening {0}…", v.Post != null ? L.T("i risultati successivi", "the next results") : v.Url));
                 var f = Fetch(v.Url, v.Post);
@@ -1020,6 +1038,8 @@ namespace CorbolPrompt
                 new[] { L.T("indirizzo", "address"), L.T("apre la pagina: esempio.it, https://…, un file .html", "opens the page: example.com, https://…, an .html file") },
                 new[] { L.T("parole", "words"), L.T("cerca con DuckDuckGo (o «cerca …» per cercare un indirizzo)", "searches with DuckDuckGo (or “search …” to search for an address)") },
                 new[] { L.T("numero", "number"), L.T("apre il link con quel numero; anche Ctrl+clic su [n]", "opens the link with that number; also Ctrl+click on [n]") },
+                new[] { L.T("giornale", "newspaper"), L.T("le notizie di oggi dalle tue testate, per sezione; «giornale solo hardware» per una sezione intera, «r» per rileggerle", "today's news from your sources, by section; “newspaper only hardware” for a whole section, “r” to read them again") },
+                new[] { L.T("testate", "feeds"), L.T("le testate del giornale; «testate aggiungi sito sezione», «testate togli n»", "the newspaper's sources; “feeds add site section”, “feeds remove n”") },
                 new[] { L.T("i, a", "b, f"), L.T("indietro, avanti (anche b, f)", "back, forward (also i, a)") },
                 new[] { "+", L.T("altri risultati della ricerca", "more search results") },
                 new[] { "t, p", L.T("la pagina intera, solo il contenuto principale", "the whole page, main content only") },
@@ -1105,6 +1125,7 @@ namespace CorbolPrompt
             var ac = agentCancel;
             if (ac != null) try { ac.Cancel(); } catch { }
             lock (reqLock) if (request != null) try { request.Abort(); } catch { }
+            StopNews();
         }
 
         void Key(string seq)

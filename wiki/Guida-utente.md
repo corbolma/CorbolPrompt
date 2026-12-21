@@ -207,11 +207,25 @@ Al prompt `weblince>` si scrive:
 | `api [n]` | le sorgenti dei dati: gli indirizzi che il JavaScript della pagina chiama; `api n` ne apre una |
 | `estrai <cosa>` | l'IA del Lisp scrive e prova il codice che prende dalla pagina quello che chiedi, e lo dà come tabella nella scheda Lisp |
 | `riassumi`, `chiedi ...`, `traduci [lingua]`, `comandi` | l'assistente sulla pagina (vedi sotto) |
+| `giornale`, `testate` | le notizie di oggi dalle tue testate; l'elenco delle testate (vedi sotto) |
 | `agente ...` | l'IA naviga da sola per un compito (vedi sotto) |
 | `fuori [n]` | apre la pagina (o il link n) nel browser di Windows |
 | `aiuto`, `pulisci`, `esci` | l'aiuto, pulisce lo schermo, chiude la scheda |
 
 **PagSu**, **PagGiù** e **spazio** scorrono la pagina; **Ctrl+C** interrompe lo scaricamento; **↑ ↓** riprendono le righe scritte. Di serie WebLince mostra **solo il contenuto principale** della pagina (senza menu, barre laterali e piè di pagina) e lo dice in cima: `t` mostra tutto. Le tabelle di dati diventano colonne allineate; sotto quelle con almeno 3 righe c'è il promemoria **⊞**, e `tab n` le apre come griglia da ordinare, filtrare, copiare in Excel o mandare al Lisp. Per le pagine fatte in JavaScript vedi sotto; `fuori` apre comunque la pagina nel browser di Windows. Nelle altre schede, tasto destro su un link → **Apri in WebLince**.
+
+### Il giornale
+`giornale` raccoglie le notizie di oggi dalle **testate che hai scelto** e le mette in una pagina, divise per sezione, dalla più nuova. Si apre una notizia con il suo numero e si torna al giornale con `i`. Non usa l'IA.
+- `giornale solo hardware` mostra una sezione intera; nel giornale completo ci sono al massimo 6 notizie per testata.
+- `r` rilegge le testate; altrimenti per 10 minuti si usa quello che è già stato letto.
+- La stessa notizia (stesso indirizzo o stesso titolo) in più testate compare una volta sola, con tutti i nomi.
+
+All'inizio le sezioni sono informatica e programmazione, hardware, astronomia, matematica e attualità. Per cambiarle:
+- `testate` elenca le testate con il loro numero;
+- `testate aggiungi www.sito.it Astronomia` ne aggiunge una: basta l'indirizzo del sito, se dichiara il suo feed (RSS o Atom);
+- `testate togli 3` toglie la numero 3.
+
+L'elenco è il file `%APPDATA%\CorbolPrompt\giornale.txt`, che si può modificare a mano: una testata per riga, `nome | indirizzo del feed | giorni`. I **giorni** dicono quanto indietro guardare: 1 per chi pubblica molto, 3 o 7 per le riviste di scienza, che altrimenti sarebbero quasi sempre vuote.
 
 ### L'assistente sulla pagina
 Con una scheda WebLince attiva l'assistente vede **la pagina** (testo e link, fino a 40.000 caratteri) invece delle righe dello schermo. Si può chiedere nel pannello, o dal prompt:
@@ -317,6 +331,7 @@ In `%APPDATA%\CorbolPrompt`:
 |---|---|
 | `settings.txt` | impostazioni (anche quelle dell'assistente; le chiavi sono cifrate) |
 | `session.txt` | le schede da riaprire |
+| `giornale.txt` | le testate del giornale di WebLince |
 | `favorites.json` | i preferiti |
 | `lisp-history.txt` | la cronologia della scheda Lisp |
 | `init.lisp` | se lo crei, viene caricato all'apertura di ogni scheda Lisp |
