@@ -215,14 +215,18 @@ At the `weblince>` prompt you type:
 **PgUp**, **PgDn** and **space** scroll the page; **Ctrl+C** stops the download; **↑ ↓** bring back the lines you typed. By default WebLince shows **only the main content** of the page (without menus, sidebars and footers) and says so at the top: `t` shows everything. Data tables become aligned columns; under those with at least 3 rows there is the **⊞** reminder, and `tab n` opens them as a grid you can sort, filter, copy to Excel or send to Lisp. For pages built by JavaScript see below; `out` still opens the page in the Windows browser. In the other tabs, right-click a link → **Open in WebLince**.
 
 ### The newspaper
-`newspaper` collects today's news from **the sources you chose** and the assistant's AI chooses at most 12 stories for your tastes: the most important on the **front page**, the others in their sections. Foreign titles are translated; the summary is the source's own. If several sources report the same event, the story appears once, with links to the others after “also:”. Open a story with its number and go back to the newspaper with `b`.
+`newspaper` collects today's news from **the sources you chose** and the assistant's AI chooses at most 12 stories for your tastes: the most important on the **front page**, the others in their sections. WebLince then opens only the chosen articles and the AI writes a summary of a few lines; titles and summaries are in your language. If several sources report the same event, the story appears once, with links to the others after “also:”. Open a story with its number and go back to the newspaper with `b`.
 - `newspaper tastes` says what interests you; to change it, write it in your own words: `newspaper tastes mostly astronomy and retrocomputing, no football`. The text is in the file `giornale-gusti.txt`.
 - `newspaper only artificial intelligence` makes an edition on any topic.
 - `newspaper only hardware`, when it is the name of a section, shows it whole, without the AI.
 - `newspaper all` shows the news of all sections, without the AI, at most 6 per source.
-- `r` reads the sources again and makes a new choice. Otherwise the edition stays the same for the day, as long as the tab is open and you do not change tastes or sources.
+- `r` reads the sources again and makes the edition again, replacing today's. Otherwise it stays the same for the day, even if you close the app, as long as you do not change tastes or sources.
+- `out` opens the edition in the Windows browser, laid out like a newspaper.
+- `newspaper yesterday` opens yesterday's edition again; `newspaper archive` lists all those made and `newspaper archive 3` opens the third. They are HTML files in the `giornale` folder: to remove one, just delete the file.
 
-Each edition is **one request** to the assistant, which receives your tastes and the list of titles and summaries. The AI answers with the numbers of the stories: addresses, sources and times are put there by WebLince, so it cannot invent them. It does write the translated titles, though: for the details, trust the article. If the assistant is off or fails, you see all the news.
+A story may be marked **article not read**: the page did not open or is behind a paywall, and the text comes only from the source's summary.
+
+Each edition uses **two requests** to the assistant: for the choice it receives your tastes and the list of titles and summaries, for the summaries the text of the chosen articles. For the choice, the AI answers with the numbers of the stories: addresses, sources and times are put there by WebLince, so it cannot invent them. It does write the translated titles and the summaries, though, and can make mistakes: for the details, trust the article. If the assistant is off or fails, you see all the news.
 
 In `newspaper all` and in the sections, the same story (same address or same title) in several sources appears once, with all the names.
 
@@ -338,6 +342,7 @@ In `%APPDATA%\CorbolPrompt`:
 | `settings.txt` | settings (including the assistant's; keys are encrypted) |
 | `session.txt` | the tabs to reopen |
 | `giornale.txt` | the sources of WebLince's newspaper |
+| `giornale\` | the archive of the newspaper's editions |
 | `giornale-gusti.txt` | what interests you, for choosing the news |
 | `favorites.json` | favorites |
 | `lisp-history.txt` | the Lisp tab history |

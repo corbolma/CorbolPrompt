@@ -1128,6 +1128,13 @@ namespace CorbolPrompt
             Check("scelta: risposte sbagliate", new[] { "", "non so", "{\"news\":", "{\"news\":\"x\"}", "{\"news\":[{\"n\":99}]}", "[1,2]" }.All(x => NewsEditor.Parse(x, sent) == null), true);
             Check("scelta vuota", NewsEditor.Parse("{\"news\":[]}", sent).Count, 0);
 
+            // i riassunti
+            var two = new List<NewsPick> { new NewsPick { Item = new NewsItem { Title = "A", Summary = "s" }, Article = "testo" }, new NewsPick { Item = new NewsItem { Title = "B" } }, new NewsPick { Item = new NewsItem { Title = "C", Summary = "s" } } };
+            Check("riassunti", NewsEditor.ReadSummaries("{\"stories\":[{\"n\":1,\"summary\":\"Uno\\u001b\\nuno\",\"read\":true},{\"n\":1,\"summary\":\"bis\"},{\"n\":2,\"summary\":\"inventato\"},{\"n\":3,\"summary\":\"Tre\",\"read\":true},{\"n\":8,\"summary\":\"x\"}]}", two)
+                + "|" + string.Join(";", two.Select(p => (p.Summary ?? "-") + "/" + p.Read)), "True|Uno uno/True;-/False;Tre/False");
+            Check("riassunti: risposte sbagliate", new[] { "", "no", "{\"stories\":\"x\"}", "{\"stories\":[]}", "{\"news\":[]}" }.Any(x => NewsEditor.ReadSummaries(x, two)), false);
+            Check("classifica archivio", LinceSession.Classify("giornale archivio") + "|" + LinceSession.Classify("giornale archivio 3") + "|" + LinceSession.Classify("giornale ieri") + "|" + LinceSession.Classify("giornale archivio storico"), "archive:|archive:3|archive:yesterday|search:giornale archivio storico");
+
             string dir = Path.Combine(Path.GetTempPath(), "lince-news-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             try
@@ -1140,7 +1147,7 @@ namespace CorbolPrompt
                 pages["/n1"] = "<html><head><title>Articolo uno</title></head><body><p>Il testo.</p></body></html>";
                 pages["/sito"] = "<html><head><link rel=\"alternate\" type=\"application/rss+xml\" href=\"/b\"></head><body>ciao</body></html>";
                 var term = new Terminal(100, 30);
-                var s = new LinceSession(term, Path.Combine(dir, "storia.txt")) { NewsFile = Path.Combine(dir, "giornale.txt"), TasteFile = Path.Combine(dir, "gusti.txt") };
+                var s = new LinceSession(term, Path.Combine(dir, "storia.txt")) { NewsFile = Path.Combine(dir, "giornale.txt"), TasteFile = Path.Combine(dir, "gusti.txt"), NewsDir = Path.Combine(dir, "archivio") };
                 FakeAi ai = null;
                 s.AgentProvider = () => ai;
                 File.WriteAllText(s.NewsFile, "[Hardware]\nAlfa | " + u + "/a | 1\nRotta | " + u + "/manca | 1\n");
@@ -1179,27 +1186,46 @@ namespace CorbolPrompt
                 // l'edizione dell'IA
                 ai = new FakeAi();
                 ai.Replies.Add("{\"news\":[{\"n\":2,\"same\":[3],\"title\":\"Seconda tradotta\",\"front\":true},{\"n\":9,\"title\":\"Stelle in italiano\"},{\"n\":4,\"section\":\"astronomia\"},{\"n\":5,\"section\":\"Inventata\"}]}");
+                ai.Replies.Add("{\"stories\":[{\"n\":1,\"summary\":\"Riassunto <b>vero</b>.\",\"read\":true},{\"n\":2,\"summary\":\"inventato\"},{\"n\":3,\"summary\":\"Sommario tradotto\",\"read\":true}]}");
+                ai.Replies.Add(ai.Replies[0]); ai.Replies.Add(ai.Replies[1]); ai.Replies.Add(ai.Replies[0]); ai.Replies.Add(ai.Replies[1]);
+                pages["/n2"] = "<html><head><title>x</title></head><body><nav>menu</nav><article><p>" + string.Concat(Enumerable.Repeat("Il testo dell'articolo due. ", 400)) + "</p></article></body></html>";
+                Check("archivio vuoto", run("giornale archivio").Contains("The archive is empty"), true);
                 g = run("giornale");
+                Check("riassunti nel giornale", g.Contains("Riassunto <b>vero</b>.") && !g.Contains("inventato") && g.Contains("Sommario 5"), true);
+                Check("riassunto dal solo sommario: lo dice", System.Text.RegularExpressions.Regex.IsMatch(g, @"article not read\s+Sommario tradotto"), true);
+                Check("riassunti: articolo come dato, corto", ai.Seen[1].Contains("=== STORY 1 ===") && ai.Seen[1].Contains("Il testo dell'articolo due.") && ai.Seen[1].Contains("Article: (could not be opened)") && !ai.Seen[1].Contains("STORY 2") && ai.Seen[1].Length < 4000, true);
                 Check("edizione", g.Contains("Front page") && g.Contains("Seconda tradotta[1]") && g.Contains("also: Alfa[2]") && g.Contains("Astronomia") && g.Contains("Stelle in italiano[") && !g.Contains("Notizia 6"), true);
                 Check("edizione: la sezione la dice l'IA, se esiste", g.IndexOf("Notizia 5[3]") > g.IndexOf("Hardware") && g.IndexOf("Notizia 5[3]") < g.IndexOf("Astronomia") && g.IndexOf("Notizia 4[") > g.IndexOf("Astronomia"), true);
                 Check("edizione: titolo originale se manca il sommario", g.Contains("Stelle vecchie"), true);
-                Check("edizione: da dove viene", g.Contains("Chosen by the AI among 9 stories") && g.Contains("Sources not read: Rotta"), true);
+                Check("edizione: da dove viene", g.Contains("Chosen and summarized by the AI among 9 stories") && g.Contains("Sources not read: Rotta"), true);
                 Check("edizione: i gusti e l'elenco come dato", ai.Seen[0].Contains("mostly interested in computing") && System.Text.RegularExpressions.Regex.IsMatch(ai.Seen[0], "<<<PAGE-[0-9a-f]{8}\n1\\. \\[Hardware\\] Alfa"), true);
                 run("giornale");
-                Check("edizione: la stessa per la giornata", ai.Seen.Count, 1);
+                Check("edizione: la stessa per la giornata", ai.Seen.Count, 2);
+                string today = DateTime.Now.ToString("yyyy-MM-dd"), saved = Path.Combine(s.NewsDir, today + ".html");
+                Check("edizione salvata", File.Exists(saved) && File.ReadAllText(saved).Contains("Content-Security-Policy"), true);
+                File.WriteAllText(Path.Combine(s.NewsDir, "2020-01-02 gatti.html"), "<html><head><title>Vecchio</title></head><body><p>Notizia vecchia</p></body></html>");
+                g = run("giornale archivio");
+                Check("archivio", g.Contains(" 1  " + DateTime.Now.ToString("dddd, MMMM d, yyyy", System.Globalization.CultureInfo.GetCultureInfo("en"))) && g.Contains(" 2  Thursday, January 2, 2020  gatti") && g.Contains("2 editions"), true);
+                Check("archivio: apre", run("giornale archivio 2").Contains("Notizia vecchia"), true);
+                Check("archivio: ricarica rilegge il file", run("r").Contains("Notizia vecchia") && ai.Seen.Count == 2, true);
+                Check("archivio: numero sbagliato", run("giornale archivio 7").Contains("in the archive are 2"), true);
+                Check("giornale ieri, senza edizione", run("giornale ieri").Contains("did not make the newspaper yesterday"), true);
+                File.Copy(saved, Path.Combine(s.NewsDir, DateTime.Now.AddDays(-1).ToString("yyyy-MM-dd") + ".html"));
+                Check("giornale ieri", run("giornale ieri").Contains("Seconda tradotta[1]"), true);
+                run("giornale");
                 Check("edizione: apre la notizia giusta", run("4").Contains(u + "/s"), true);
                 Check("gusti", run("giornale gusti").Contains("mostly interested in computing"), true);
                 Check("gusti cambiati", run("giornale gusti solo gatti").Contains("Before they were: I am mostly") && run("giornale gusti").Contains("solo gatti"), true);
                 run("giornale");
-                Check("edizione: rifatta con i gusti nuovi", ai.Seen.Count + "|" + ai.Seen[1].Contains("own words:\nsolo gatti\n"), "2|True");
+                Check("edizione: rifatta con i gusti nuovi", ai.Seen.Count + "|" + ai.Seen[2].Contains("own words:\nsolo gatti\n"), "4|True");
                 run("r");
-                Check("edizione: ricarica la rifà", ai.Seen.Count, 3);
+                Check("edizione: ricarica la rifà", ai.Seen.Count, 6);
                 ai.Replies.Clear(); ai.Seen.Clear(); ai.Replies.Add("{\"news\":[]}");
                 Check("edizione su un argomento: niente", run("giornale solo cucina").Contains("nothing about “cucina”") && ai.Seen[0].Contains("ONLY about this topic: cucina"), true);
                 ai.Replies.Clear(); ai.Seen.Clear(); ai.Replies.Add("boh");
                 Check("edizione: risposta sbagliata, tutte le notizie", run("r").Contains("did not answer as it should. Here is all the news") , true);
                 ai.Block = true;
-                s.Send("giornale\r");
+                s.Send("r\r");
                 var wait = DateTime.Now.AddSeconds(10);
                 int asked = ai.Seen.Count;
                 while (ai.Seen.Count == asked && DateTime.Now < wait) Thread.Sleep(20);
@@ -1222,7 +1248,7 @@ namespace CorbolPrompt
             Directory.CreateDirectory(dir);
             Settings.Load();   // l'assistente dell'utente
             var term = new Terminal(100, 30) { MaxScrollback = 100000 };
-            var s = new LinceSession(term, Path.Combine(dir, "storia.txt")) { NewsFile = Path.Combine(dir, "giornale.txt"), TasteFile = Path.Combine(dir, "gusti.txt") };
+            var s = new LinceSession(term, Path.Combine(dir, "storia.txt")) { NewsFile = Path.Combine(dir, "giornale.txt"), TasteFile = Path.Combine(dir, "gusti.txt"), NewsDir = Path.Combine(dir, "archivio") };
             File.Delete(s.NewsFile);
             s.Output += t => { lock (term.Sync) term.Feed(t); };
             s.Start(100, 30);
@@ -1234,6 +1260,7 @@ namespace CorbolPrompt
             lock (term.Sync) Console.WriteLine(term.Text(0, term.DocLines));
             Console.WriteLine(ms + " ms");
             s.Close();
+            foreach (var f in Directory.Exists(s.NewsDir) ? Directory.GetFiles(s.NewsDir) : new string[0]) File.Copy(f, Path.Combine(Path.GetTempPath(), "lince-giornale.html"), true);
             Directory.Delete(dir, true);
         }
 

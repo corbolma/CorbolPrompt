@@ -415,9 +415,11 @@ namespace CorbolPrompt
         }
 
         // Il contenuto della pagina del giornale; null se interrotto o se non c'è niente da mostrare (già detto)
-        string NewsBody(string what)
+        string NewsBody(Visit v)
         {
-            if (what.Length == 0 || what[0] == '?') return EditionBody(what.TrimStart('?'));
+            string what = v.News;
+            if (what.Length > 0 && what[0] == '@') return SavedEdition(v, Path.Combine(NewsDir, what.Substring(1)));
+            if (what.Length == 0 || what[0] == '?') return EditionBody(v, what.TrimStart('?'));
             var c = Catch();
             return c == null ? null : NewsHtml(c.Items, c.Sources, what == NewsAll ? "" : what, c.Failed, c.When);
         }
@@ -480,10 +482,10 @@ namespace CorbolPrompt
         }
 
         // Come Fetch, ma in più thread insieme e senza i cookie della navigazione
-        LinceFetch FetchNews(string url)
+        LinceFetch FetchNews(string url, NetFence fence = null)
         {
             HttpWebRequest mine = null;
-            var f = LinceFetch.Get(url, null, new CookieContainer(), r => { lock (newsRequests) { mine = r; newsRequests.Add(r); } if (cancel) r.Abort(); });
+            var f = LinceFetch.Get(url, null, new CookieContainer(), r => { lock (newsRequests) { mine = r; newsRequests.Add(r); } if (cancel) r.Abort(); }, fence);
             lock (newsRequests) newsRequests.Remove(mine);
             return f;
         }
