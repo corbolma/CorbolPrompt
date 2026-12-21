@@ -789,14 +789,20 @@ namespace CorbolPrompt
 
         static readonly Color HitColor = Color.FromArgb(110, 92, 20), HitCurrent = Color.FromArgb(240, 170, 20), LinkColor = Color.FromArgb(97, 175, 239);
 
-        // mark: 0 niente, 1 selezione, 2 risultato della ricerca, 3 risultato corrente
-        void Colors(Cell c, int mark, out Color fgc, out Color bgc)
+        // I colori di una cella come si vedono (anche per salvare la scheda come pagina)
+        public static void PlainColors(Cell c, out Color fgc, out Color bgc)
         {
             fgc = ColorOf(c.Fg, true, c.Attr);
             bgc = ColorOf(c.Bg, false, c.Attr);
             if ((c.Attr & Terminal.Inverse) != 0) { var t = fgc; fgc = bgc; bgc = t; }
             if ((c.Attr & Terminal.Faint) != 0) fgc = Color.FromArgb((fgc.R + bgc.R) / 2, (fgc.G + bgc.G) / 2, (fgc.B + bgc.B) / 2);
             if ((c.Attr & Terminal.Hidden) != 0) fgc = bgc;
+        }
+
+        // mark: 0 niente, 1 selezione, 2 risultato della ricerca, 3 risultato corrente
+        void Colors(Cell c, int mark, out Color fgc, out Color bgc)
+        {
+            PlainColors(c, out fgc, out bgc);
             if (mark == 1) bgc = SelectionColor;
             else if (mark == 2) { bgc = HitColor; fgc = Color.White; }
             else if (mark == 3) { bgc = HitCurrent; fgc = Color.Black; }

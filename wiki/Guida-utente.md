@@ -40,6 +40,7 @@ Con le schede affiancate compare il pulsante **⇶** (anche **Ctrl+Maiusc+B** o 
 | Dimensione del carattere | **Ctrl++ / Ctrl+- / Ctrl+0** o Ctrl+rotellina; anche dal menu ⋯ |
 | Cancellare la cronologia | tasto destro → *Cancella la cronologia dello schermo* |
 | Cercare nel testo | **Ctrl+Maiusc+F** (vedi sotto) |
+| Salvare la conversazione della scheda | **Ctrl+Maiusc+S**, tasto destro (anche sulla linguetta) o **⋯ → Salva la conversazione...** (vedi sotto) |
 | Stampare | pulsante **🖨**, tasto destro o **⋯ → Stampa...** (vedi sotto) |
 | Aprire un indirizzo o un file | **Ctrl+clic** (vedi sotto) |
 
@@ -53,6 +54,18 @@ Il pulsante **🔍 Cerca** nella barra in alto, **Ctrl+Maiusc+F** (o tasto destr
 
 ### Stampare
 Il pulsante **🖨** nella barra in alto, tasto destro → *Stampa...* o **⋯ → Stampa...** stampa il **testo selezionato**, se c'è, altrimenti **tutto il testo della scheda** (anche la cronologia più in alto). Prima si sceglie la stampante nella finestra di Windows (anche *Microsoft Print to PDF* per farne un PDF). Il testo è a larghezza fissa e le righe troppo lunghe vanno a capo; in cima a ogni pagina ci sono il nome della scheda e la data, in fondo il numero di pagina.
+
+### Salvare la conversazione
+**Ctrl+Maiusc+S**, tasto destro nel terminale o sulla linguetta della scheda → *Salva la conversazione...*, oppure **⋯ → Salva la conversazione...** mette tutta la scheda in un file, che poi si apre da solo:
+- **Pagina web** (`.html`): tabelle vere, elenchi, titoli, codice e colori. Si apre nel browser; da lì si stampa, si salva in PDF e le tabelle si copiano in CorbolCalc o in Excel.
+- **Markdown** (`.md`): il testo delle risposte com'è stato scritto, tabelle comprese. Si apre in CorbolPad, se c'è.
+
+Nel file ci sono:
+- le conversazioni di **Claude Code** della scheda: le tue domande e le risposte complete, anche la parte che non è più sullo schermo. Si leggono dai file che Claude Code tiene sul PC, quindi le tabelle sono quelle originali e non quelle tagliate dalla larghezza della finestra. Ragionamenti e uscite degli strumenti non ci sono;
+- la conversazione con l'**assistente** del pannello, da quando è cominciata o dall'ultimo clic su *Nuova chat*;
+- lo **schermo del terminale** con i suoi colori (nella pagina web sempre; nel Markdown solo se non c'è Claude Code).
+
+Di Claude Code si trovano la conversazione aperta in quel momento e quelle già chiuse di cui si vede ancora sullo schermo `claude --resume` con il codice. Per le altre, e per Claude Code dentro WSL, resta quello che c'è sullo schermo. Il file contiene tutto quello che è stato scritto, anche dati personali: guardalo prima di mandarlo a qualcuno.
 
 ### Link e percorsi cliccabili
 Passando col mouse su un **indirizzo web** (`https://...`, `www....`) o su un **percorso** che esiste (`C:\cartella\file.txt`, un percorso tra virgolette anche con spazi, o il nome di un file o di una cartella della cartella corrente, per esempio nell'elenco di `dir`) questo si sottolinea; **Ctrl+clic** lo apre:
@@ -129,7 +142,7 @@ Scrivi `matrix` al prompt e premi Invio: il comando non va alla shell, la riga s
 **⋯ → Salvaschermo Matrix** fa partire la stessa pioggia su tutte le schede visibili dopo **2, 5, 10, 15 o 30 minuti** senza tastiera né mouse (in tutto il PC, non solo in CorbolPrompt). Si ferma muovendo il mouse o con un tasto, che non arriva alla shell. All'inizio è **Disattivato**.
 
 ### Il menu del tasto destro sul terminale
-*Apri*, *Copia il link*, *Mostra in Esplora file* (su un link), *Spiega l'errore di questo comando* (su un comando fallito), *Copia il comando*, *Copia l'output del comando*, *⊞ Apri l'output come tabella* (su un comando), *Cosa ha cambiato questo comando...* (su un comando che ha cambiato dei file), *Copia*, *Incolla*, *Seleziona tutto*, *Aggiungi ai preferiti...* (con del testo selezionato), *Cerca nel testo...*, *Stampa...*, *Spiega la selezione / lo schermo con l'assistente*, *Chiedi all'assistente...*, *Cancella la cronologia dello schermo*.
+*Apri*, *Copia il link*, *Mostra in Esplora file* (su un link), *Spiega l'errore di questo comando* (su un comando fallito), *Copia il comando*, *Copia l'output del comando*, *⊞ Apri l'output come tabella* (su un comando), *Cosa ha cambiato questo comando...* (su un comando che ha cambiato dei file), *Copia*, *Incolla*, *Seleziona tutto*, *Aggiungi ai preferiti...* (con del testo selezionato), *Cerca nel testo...*, *Stampa...*, *Salva la conversazione...*, *Spiega la selezione / lo schermo con l'assistente*, *Chiedi all'assistente...*, *Cancella la cronologia dello schermo*.
 
 ## L'assistente
 *Cosa si può chiedere, con esempi, e i comandi dell'IA nel Lisp: vedi [[Assistente IA|Assistente-IA]].*
@@ -257,6 +270,7 @@ Il menu resta aperto mentre sposti il mouse: si chiude scegliendo una voce, clic
 | Carattere più grande / più piccolo / normale | dimensione del testo del terminale |
 | Cerca nel testo... | la barra di ricerca |
 | Stampa... | stampa la selezione o tutto il testo della scheda |
+| Salva la conversazione... | la scheda in una pagina web o in un file Markdown, vedi [Salvare la conversazione](#salvare-la-conversazione) |
 | Affianca tutte le schede, Scrivi in tutte le schede affiancate | vedi [Schede affiancate](#schede-affiancate) |
 | Lingua | cambia subito, senza chiudere le schede |
 | Suggerisci i preferiti sotto il terminale | mostra o nasconde la barra dei preferiti |
@@ -284,6 +298,7 @@ Il menu resta aperto mentre sposti il mouse: si chiude scegliendo una voce, clic
 | Ctrl+Maiusc+↑ / ↓ | comando precedente / successivo |
 | Ctrl+Maiusc+Z | file cambiati dall'ultimo comando, con Annulla |
 | Ctrl+Maiusc+D | l'output dell'ultimo comando come tabella |
+| Ctrl+Maiusc+S | salva la conversazione della scheda |
 | Ctrl+clic | apre l'indirizzo o il percorso sotto il mouse |
 | Ctrl+F1 | questa guida |
 | Maiusc+PagSu / PagGiù | scorre la cronologia dello schermo |

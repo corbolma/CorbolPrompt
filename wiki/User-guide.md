@@ -40,6 +40,7 @@ It is a real terminal, like Windows Terminal: the shells run in the Windows virt
 | Text size | **Ctrl++ / Ctrl+- / Ctrl+0** or Ctrl+wheel; also from the ⋯ menu |
 | Clear the history | right click → *Clear the screen history* |
 | Find text | **Ctrl+Shift+F** (see below) |
+| Save the tab's conversation | **Ctrl+Shift+S**, right click (also on the tab itself) or **⋯ → Save the conversation...** (see below) |
 | Print | **🖨** button, right click or **⋯ → Print...** (see below) |
 | Open an address or a file | **Ctrl+click** (see below) |
 
@@ -53,6 +54,18 @@ The **🔍 Find** button in the top bar, **Ctrl+Shift+F** (or right click → *F
 
 ### Printing
 The **🖨** button in the top bar, right click → *Print...* or **⋯ → Print...** prints the **selected text**, if any, otherwise **the whole text of the tab** (including the history further up). First you choose the printer in the Windows dialog (also *Microsoft Print to PDF* to make a PDF). The text is fixed-width and lines that are too long wrap; each page has the tab name and the date at the top and the page number at the bottom.
+
+### Saving the conversation
+**Ctrl+Shift+S**, right click in the terminal or on the tab itself → *Save the conversation...*, or **⋯ → Save the conversation...** puts the whole tab in a file, which then opens by itself:
+- **Web page** (`.html`): real tables, lists, headings, code and colors. It opens in the browser, where you can print it, save it as PDF and copy the tables into CorbolCalc or Excel.
+- **Markdown** (`.md`): the text of the answers as it was written, tables included. It opens in CorbolPad, if installed.
+
+The file contains:
+- the tab's **Claude Code** conversations: your questions and the complete answers, including what is no longer on screen. They are read from the files Claude Code keeps on the PC, so the tables are the original ones, not those cut to the window width. Reasoning and tool output are left out;
+- the conversation with the **assistant** in the panel, from its start or from the last click on *New chat*;
+- the **terminal screen** with its colors (always in the web page; in Markdown only when there is no Claude Code).
+
+For Claude Code, the app finds the conversation open at that moment and the closed ones whose `claude --resume` line with the code is still on screen. For the others, and for Claude Code inside WSL, you get what is on screen. The file contains everything that was written, including personal data: check it before sending it to anyone.
 
 ### Clickable links and paths
 Hovering a **web address** (`https://...`, `www....`) or a **path** that exists (`C:\folder\file.txt`, a quoted path even with spaces, or the name of a file or folder in the current folder, for example in a `dir` listing) underlines it; **Ctrl+click** opens it:
@@ -129,7 +142,7 @@ Type `matrix` at the prompt and press Enter: the command does not go to the shel
 **⋯ → Matrix screen saver** starts the same rain on all the visible tabs after **2, 5, 10, 15 or 30 minutes** without keyboard or mouse (on the whole PC, not only in CorbolPrompt). Moving the mouse or pressing a key stops it, and the key does not reach the shell. It starts **Off**.
 
 ## The terminal's right-click menu
-*Open*, *Copy link*, *Show in File Explorer* (on a link), *Explain this command's error* (on a failed command), *Copy the command*, *Copy the command's output*, *⊞ Open the output as a table* (on a command), *What this command changed...* (on a command that changed files), *Copy*, *Paste*, *Select all*, *Add to favorites...* (with text selected), *Find in text...*, *Print...*, *Explain the selection / the screen with the assistant*, *Ask the assistant...*, *Clear the screen history*.
+*Open*, *Copy link*, *Show in File Explorer* (on a link), *Explain this command's error* (on a failed command), *Copy the command*, *Copy the command's output*, *⊞ Open the output as a table* (on a command), *What this command changed...* (on a command that changed files), *Copy*, *Paste*, *Select all*, *Add to favorites...* (with text selected), *Find in text...*, *Print...*, *Save the conversation...*, *Explain the selection / the screen with the assistant*, *Ask the assistant...*, *Clear the screen history*.
 
 ## The assistant
 *What you can ask, with examples, and the AI commands in Lisp: see [[AI assistant|AI-assistant]].*
@@ -257,6 +270,7 @@ The menu stays open while you move the mouse: it closes when you choose an item,
 | Larger / Smaller / Normal text | terminal text size |
 | Find in text... | the search bar |
 | Print... | prints the selection or the whole text of the tab |
+| Save the conversation... | the tab as a web page or a Markdown file, see [Saving the conversation](#saving-the-conversation) |
 | Show all tabs side by side, Type in all tiled tabs | see [Tabs side by side](#tabs-side-by-side) |
 | Language | changes right away, without closing the tabs |
 | Suggest favorites below the terminal | shows or hides the favorites bar |
@@ -284,6 +298,7 @@ The menu stays open while you move the mouse: it closes when you choose an item,
 | Ctrl+Shift+↑ / ↓ | previous / next command |
 | Ctrl+Shift+Z | files changed by the last command, with Undo |
 | Ctrl+Shift+D | the last command's output as a table |
+| Ctrl+Shift+S | save the tab's conversation |
 | Ctrl+click | open the address or path under the mouse |
 | Ctrl+F1 | this guide |
 | Shift+PgUp / PgDn | scroll the screen history |

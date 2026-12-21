@@ -119,6 +119,36 @@ namespace CorbolPrompt
             return false;
         }
 
+        // Tutti i discendenti del processo, dai più vicini ai più lontani
+        public static List<int> Descendants(int root)
+        {
+            var found = new List<int>();
+            if (root <= 0) return found;
+            var children = new Dictionary<int, List<int>>();
+            IntPtr snap = CreateToolhelp32Snapshot(2 /* TH32CS_SNAPPROCESS */, 0);
+            if (snap == new IntPtr(-1)) return found;
+            try
+            {
+                var e = new PROCESSENTRY32 { dwSize = Marshal.SizeOf(typeof(PROCESSENTRY32)) };
+                for (bool ok = Process32FirstW(snap, ref e); ok; ok = Process32NextW(snap, ref e))
+                {
+                    List<int> l;
+                    if (!children.TryGetValue(e.th32ParentProcessID, out l)) children[e.th32ParentProcessID] = l = new List<int>();
+                    l.Add(e.th32ProcessID);
+                }
+            }
+            finally { CloseHandle(snap); }
+            var seen = new HashSet<int> { root };
+            var queue = new Queue<int>(new[] { root });
+            while (queue.Count > 0)
+            {
+                List<int> l;
+                if (!children.TryGetValue(queue.Dequeue(), out l)) continue;
+                foreach (int p in l) if (seen.Add(p)) { found.Add(p); queue.Enqueue(p); }
+            }
+            return found;
+        }
+
         public static bool IsClaudeCommand(string cmd)
         {
             return System.Text.RegularExpressions.Regex.IsMatch(cmd,

@@ -1541,7 +1541,9 @@ namespace CorbolPrompt
             copy.Click += delegate { try { Clipboard.SetText(cwd); } catch { } };
             var open = new ToolStripMenuItem(L.T("Apri la cartella in Esplora file", "Open folder in File Explorer")) { Enabled = winDir };
             open.Click += delegate { try { Process.Start("explorer.exe", "\"" + cwd + "\""); } catch { } };
-            tabMenu.Items.AddRange(new ToolStripItem[] { ren, dup, restart, new ToolStripSeparator(), close, others, right, new ToolStripSeparator(), copy, open });
+            var save = new ToolStripMenuItem(L.T("Salva la conversazione...", "Save the conversation...")) { ShortcutKeyDisplayString = L.T("Ctrl+Maiusc+S", "Ctrl+Shift+S") };
+            save.Click += delegate { SaveTab(t); };
+            tabMenu.Items.AddRange(new ToolStripItem[] { ren, dup, restart, save, new ToolStripSeparator(), close, others, right, new ToolStripSeparator(), copy, open });
             tabMenu.Show(tabStrip, p);
         }
 
@@ -1657,6 +1659,8 @@ namespace CorbolPrompt
             findItem.Click += delegate { OpenFind(); };
             var printItem = new ToolStripMenuItem(L.T("Stampa...", "Print..."));
             printItem.Click += delegate { PrintTab(); };
+            var saveItem = new ToolStripMenuItem(L.T("Salva la conversazione...", "Save the conversation...")) { ShortcutKeyDisplayString = L.T("Ctrl+Maiusc+S", "Ctrl+Shift+S") };
+            saveItem.Click += delegate { SaveTab(cur); };
             more.DropDownOpening += delegate { tileItem.Checked = tiled; bcItem.Checked = broadcast; };
             var showBar = new ToolStripMenuItem(L.T("Suggerisci i preferiti sotto il terminale", "Suggest favorites below the terminal")) { Checked = Settings.Get("fav.bar", true), CheckOnClick = true };
             showBar.CheckedChanged += delegate { Settings.Set("fav.bar", showBar.Checked); Settings.Save(); UpdateFavBar(); };
@@ -1705,7 +1709,7 @@ namespace CorbolPrompt
                 dd.AddRange(new ToolStripItem[] { upd, new ToolStripSeparator() });
             }
             dd.AddRange(new ToolStripItem[] { newSub, defShell, openIn, sendText, new ToolStripSeparator(), aiSettings, new ToolStripSeparator(), bigger, smaller, normal,
-                                              new ToolStripSeparator(), findItem, printItem, tileItem, bcItem, lang, showBar, notify, saverItem, undoItem, new ToolStripSeparator(), welcome, guide, lispGuide, keys, new ToolStripSeparator(), check, autoUpd, about });
+                                              new ToolStripSeparator(), findItem, printItem, saveItem, tileItem, bcItem, lang, showBar, notify, saverItem, undoItem, new ToolStripSeparator(), welcome, guide, lispGuide, keys, new ToolStripSeparator(), check, autoUpd, about });
         }
 
         void SetLanguage(string code)
@@ -1769,14 +1773,14 @@ namespace CorbolPrompt
                 "Ctrl+C con del testo selezionato  copia (senza selezione interrompe il comando)\nCtrl+V o clic destro → Incolla  incolla\n" +
                 "Ctrl+Maiusc+A  assistente\nCtrl+Maiusc+P  preferiti (Maiusc+clic incolla senza eseguire)\nCtrl+Maiusc+G  affianca tutte le schede / una alla volta\n" +
                 "Ctrl+Maiusc+B  scrivi in tutte le schede affiancate\nCtrl+Maiusc+F  cerca nel testo (F3 / Maiusc+F3 risultato precedente / successivo)\nCtrl+Maiusc+↑ / ↓  comando precedente / successivo\n" +
-                "Ctrl+Maiusc+Z  file cambiati dall'ultimo comando, per annullarli\nCtrl+Maiusc+D  l'output dell'ultimo comando come tabella\n" +
+                "Ctrl+Maiusc+Z  file cambiati dall'ultimo comando, per annullarli\nCtrl+Maiusc+D  l'output dell'ultimo comando come tabella\nCtrl+Maiusc+S  salva la conversazione della scheda (pagina web o Markdown)\n" +
                 "Maiusc+PagSu / PagGiù o rotellina  scorre la cronologia dello schermo\nCtrl++ / Ctrl+- / Ctrl+0  dimensione del carattere\n" +
                 "Doppio clic  seleziona una parola\nCtrl+clic su un indirizzo o un percorso  lo apre\nClic sul segno rosso a sinistra di un comando  l'assistente spiega l'errore\nClic su «± N file» a destra di un comando  i file che ha cambiato, con Annulla\nClic su «⊞ tabella» a destra di un comando  il suo output come tabella\nTrascinare un file sul terminale  ne scrive il percorso",
                 "Ctrl+Shift+T  new tab\nCtrl+Shift+W  close the tab\nCtrl+Tab / Ctrl+Shift+Tab  next / previous tab\n" +
                 "Ctrl+C with text selected  copy (without a selection it interrupts the command)\nCtrl+V or right click → Paste  paste\n" +
                 "Ctrl+Shift+A  assistant\nCtrl+Shift+P  favorites (Shift+click pastes without running)\nCtrl+Shift+G  all tabs side by side / one at a time\n" +
                 "Ctrl+Shift+B  type in all tiled tabs\nCtrl+Shift+F  find in text (F3 / Shift+F3 previous / next result)\nCtrl+Shift+↑ / ↓  previous / next command\n" +
-                "Ctrl+Shift+Z  files changed by the last command, to undo them\nCtrl+Shift+D  the last command's output as a table\n" +
+                "Ctrl+Shift+Z  files changed by the last command, to undo them\nCtrl+Shift+D  the last command's output as a table\nCtrl+Shift+S  save the tab's conversation (web page or Markdown)\n" +
                 "Shift+PgUp / PgDn or mouse wheel  scroll the screen history\nCtrl++ / Ctrl+- / Ctrl+0  text size\n" +
                 "Double click  select a word\nCtrl+click on an address or a path  open it\nClick the red mark left of a command  the assistant explains the error\nClick «± N files» right of a command  the files it changed, with Undo\nClick «⊞ table» right of a command  its output as a table\nDrag a file onto the terminal  types its path"), L.T("Scorciatoie da tastiera", "Keyboard shortcuts"), MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
@@ -1861,6 +1865,8 @@ namespace CorbolPrompt
             find.Click += delegate { OpenFind(); };
             var print = new ToolStripMenuItem(L.T("Stampa...", "Print..."));
             print.Click += delegate { PrintTab(); };
+            var save = new ToolStripMenuItem(L.T("Salva la conversazione...", "Save the conversation...")) { ShortcutKeyDisplayString = L.T("Ctrl+Maiusc+S", "Ctrl+Shift+S") };
+            save.Click += delegate { SaveTab(cur); };
             // voci che compaiono solo se il clic destro è su un link o su un comando fallito
             var openLink = new ToolStripMenuItem("") { ShortcutKeyDisplayString = L.T("Ctrl+clic", "Ctrl+click"), Font = new Font(termMenu.Font, FontStyle.Bold) };
             openLink.Click += delegate { if (cur != null && cur.View.MenuLink != null) cur.View.Open(cur.View.MenuLink); };
@@ -1910,7 +1916,7 @@ namespace CorbolPrompt
                 }
             };
             termMenu.Items.AddRange(new ToolStripItem[] { openLink, linceLink, outLink, copyLink, showLink, explainFail, copyCmd, copyOut, asTable, changes, sepLink,
-                copy, paste, all, fav, new ToolStripSeparator(), find, print, sendTo, explain, ask, new ToolStripSeparator(), clear });
+                copy, paste, all, fav, new ToolStripSeparator(), find, print, save, sendTo, explain, ask, new ToolStripSeparator(), clear });
         }
 
         // Il testo della scheda attiva da mandare a un'altra app Corbol: la selezione, se c'è; se no l'output del comando cmd
@@ -2004,6 +2010,83 @@ namespace CorbolPrompt
             }
         }
 
+        // Quello che c'è da salvare di una scheda: le conversazioni di Claude Code, quella con l'assistente e lo schermo
+        TabDoc DocOf(TermTab tab)
+        {
+            var doc = new TabDoc { Title = tab.Title, Folder = tab.Cwd ?? "" };
+            lock (tab.Term.Sync)
+            {
+                doc.ScreenText = tab.Term.Text(0, tab.Term.DocLines).TrimEnd('\n', ' ');
+                doc.ScreenAsHtml = ScreenHtml.Convert(tab.Term, TermView.PlainColors, TermView.Foreground, TermView.Background);
+            }
+            var dirs = ClaudeLog.ConfigDirs();
+            var ids = ClaudeLog.IdsIn(doc.ScreenText);   // quelle già chiuse
+            var pty = tab.Session as PtySession;
+            if (pty != null && !tab.Exited)
+            {
+                string id = ClaudeLog.RunningId(dirs, ProcessTree.Descendants(pty.ProcessId), pid => { using (var p = Process.GetProcessById(pid)) return p.StartTime; });
+                if (id != null) { ids.Remove(id); ids.Add(id); }
+            }
+            foreach (var id in ids)
+            {
+                string file = ClaudeLog.FileOf(dirs, id);
+                if (file == null) continue;
+                var chat = ClaudeLog.Load(file);
+                if (chat.Messages.Count > 0) { doc.Chats.Add(chat); doc.HasClaude = true; }
+            }
+            var panel = new SavedChat { Who = L.T("Assistente", "Assistant") };
+            foreach (var m in tab.History)
+            {
+                // in fondo alle risposte ci sono gli esiti dei comandi per le altre app, scritti per il modello
+                string text = System.Text.RegularExpressions.Regex.Replace(m.Text ?? "", @"\n\[(results of|the user did not allow) the commands for the other apps\].*$", "", System.Text.RegularExpressions.RegexOptions.Singleline);
+                if (text.Trim().Length > 0) panel.Messages.Add(new SavedMessage { User = m.Role == "user", Text = text.Replace("\r\n", "\n").Trim() });
+            }
+            if (panel.Messages.Count > 0) doc.Chats.Add(panel);
+            return doc;
+        }
+
+        // Ctrl+Maiusc+S: la scheda in un file, con le tabelle e la formattazione; poi lo apre
+        void SaveTab(TermTab tab)
+        {
+            if (tab == null) return;
+            string caption = L.T("Salva la conversazione", "Save the conversation");
+            try
+            {
+                TabDoc doc;
+                Cursor = Cursors.WaitCursor;
+                try { doc = DocOf(tab); }
+                finally { Cursor = Cursors.Default; }
+                if (doc.Empty)
+                {
+                    MessageBox.Show(this, L.T("Non c'è niente da salvare.", "There is nothing to save."), caption, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                string dir = Settings.Get("save.dir", "");
+                string name = doc.Chats.Count > 0 && doc.Chats[0].Title.Length > 0 ? doc.Chats[0].Title : tab.Title;
+                using (var d = new SaveFileDialog
+                {
+                    Title = caption,
+                    Filter = L.T("Pagina web, con tabelle e colori (*.html)|*.html|Markdown (*.md)|*.md", "Web page, with tables and colors (*.html)|*.html|Markdown (*.md)|*.md"),
+                    FilterIndex = Settings.Get("save.md", false) ? 2 : 1,
+                    InitialDirectory = Directory.Exists(dir) ? dir : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    FileName = TabDoc.FileName(name, doc.When), AddExtension = true, OverwritePrompt = true
+                })
+                {
+                    if (d.ShowDialog(this) != DialogResult.OK) return;
+                    string ext = Path.GetExtension(d.FileName).ToLowerInvariant();
+                    bool md = ext == ".md" || (ext != ".html" && ext != ".htm" && d.FilterIndex == 2);
+                    File.WriteAllText(d.FileName, md ? doc.ToMarkdown().Replace("\n", "\r\n") : doc.ToHtml(), new UTF8Encoding(false));
+                    Settings.Set("save.dir", Path.GetDirectoryName(d.FileName));
+                    Settings.Set("save.md", md);
+                    Settings.Save();
+                    // il Markdown in CorbolPad, se c'è; la pagina nel browser
+                    if (md && Corbol.Link.FindExe("CorbolPad") != null) Corbol.Link.Open("CorbolPad", new[] { d.FileName });
+                    else Process.Start(new ProcessStartInfo(d.FileName) { UseShellExecute = true });
+                }
+            }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, caption, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
+
         void Copy()
         {
             if (cur == null || !cur.View.HasSelection) return;
@@ -2066,6 +2149,7 @@ namespace CorbolPrompt
                 case Keys.Control | Keys.Shift | Keys.F: OpenFind(); return true;
                 case Keys.Control | Keys.Shift | Keys.Z: ShowLastChanges(); return true;
                 case Keys.Control | Keys.Shift | Keys.D: ShowLastTable(); return true;
+                case Keys.Control | Keys.Shift | Keys.S: SaveTab(cur); return true;
                 case Keys.F3: case Keys.Shift | Keys.F3: if (findBar.Visible && findBox.Text.Length > 0) { FindNext(keyData == Keys.F3); return true; } break;
                 case Keys.Control | Keys.F1: Help.Open(Help.Page("Guida-utente", "User-guide")); return true;
                 case Keys.Control | Keys.Shift | Keys.C: if (inTerm) { Copy(); return true; } break;
