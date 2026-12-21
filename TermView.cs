@@ -1232,6 +1232,7 @@ namespace CorbolPrompt
             }
             long l; int c;
             CellAt(e.Location, out l, out c);
+            clickPending = e.Clicks == 1 && ModifierKeys == Keys.None;
             if (e.Clicks == 2) { SelectWord(l, c); return; }
             if ((ModifierKeys & Keys.Shift) != 0 && hasSel) { selL2 = l; selC2 = c; Invalidate(); return; }
             hasSel = false;
@@ -1282,8 +1283,38 @@ namespace CorbolPrompt
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
-            selecting = false;
+            bool click = selecting && clickPending && !hasSel && e.Button == MouseButtons.Left;
+            selecting = clickPending = false;
             if (sbDrag) { sbDrag = false; Capture = false; UpdateBar(); }
+            if (click) ClickAt(selL1, selC1);
+        }
+
+        bool clickPending;   // premuto il sinistro, senza Ctrl/Maiusc/Alt: se non si trascina è un clic
+
+        // Un clic semplice: il cursore va in quel punto del testo che si sta scrivendo. Solo in questa scheda, anche con
+        // "scrivi in tutte": nelle altre il testo può essere diverso.
+        void ClickAt(long line, int col)
+        {
+            if (Session == null) return;
+            var own = Session as ICursorTo;
+            if (own != null) { own.CursorTo(line, col); blinkOn = true; return; }
+            string keys;
+            lock (Term.Sync)
+            {
+                if (Term.MouseOn)
+                {
+                    // il programma ha chiesto il mouse (Claude Code a schermo intero, vim con mouse=a, htop...): il clic è suo
+                    long row = line - Term.Dropped - Term.ScreenTop;
+                    if (!follow || row < 0 || row >= Term.Rows) return;
+                    int x = col + 1, y = (int)row + 1;
+                    keys = Term.MouseSgr ? "\x1b[<0;" + x + ";" + y + "M\x1b[<0;" + x + ";" + y + "m"
+                         : x > 95 || y > 95 ? "" : "\x1b[M " + (char)(32 + x) + (char)(32 + y) + "\x1b[M#" + (char)(32 + x) + (char)(32 + y);
+                }
+                else keys = ClickMove.Keys(Term, line, col, ShellId);
+            }
+            if (keys.Length == 0) return;
+            blinkOn = true;
+            Session.Send(keys);
         }
 
         long hoverL = -1; int hoverC = -1;

@@ -264,7 +264,7 @@ namespace CorbolPrompt
         }
     }
 
-    partial class LinceSession : ISession
+    partial class LinceSession : ISession, ICursorTo
     {
         public event Action<string> Output;
         public event Action<int> Exited;
@@ -1051,6 +1051,21 @@ namespace CorbolPrompt
         }
 
         // ---------- tastiera ----------
+
+        // Clic nel testo: il cursore va lì
+        public void CursorTo(long line, int col)
+        {
+            int cols;
+            lock (term.Sync) cols = term.Cols;
+            lock (edLock)
+            {
+                if (busy) return;
+                int p = ClickMove.PosIn(buf, startLine, startCol, cols, line, col);
+                if (p < 0 || p == pos) return;
+                pos = p;
+                Render();
+            }
+        }
 
         public void Send(string keys)
         {

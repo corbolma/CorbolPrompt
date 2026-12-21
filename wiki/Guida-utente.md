@@ -52,6 +52,9 @@ Il pulsante **🔍 Cerca** nella barra in alto, **Ctrl+Maiusc+F** (o tasto destr
 - **Aa** distingue maiuscole e minuscole.
 - **Esc** o **✕** chiude la barra. La ricerca segue la scheda attiva e si aggiorna con l'output nuovo.
 
+### Spostare il cursore con il mouse
+Un **clic** nel testo che stai scrivendo porta il cursore in quel punto, anche se il comando va a capo su più righe. Un clic oltre la fine lo porta in fondo, uno sul prompt all'inizio. Funziona in PowerShell, nel Prompt dei comandi, in Git Bash e WSL, nel Lisp, in WebLince e nella casella di Claude Code. Trascinare continua a selezionare, il doppio clic seleziona una parola. Sull'output già scritto e mentre un comando lavora il clic non sposta niente. I programmi che usano il mouse da soli (Claude Code a schermo intero, `vim` con `mouse=a`, `htop`) ricevono il clic.
+
 ### Stampare
 Il pulsante **🖨** nella barra in alto, tasto destro → *Stampa...* o **⋯ → Stampa...** stampa il **testo selezionato**, se c'è, altrimenti **tutto il testo della scheda** (anche la cronologia più in alto). Prima si sceglie la stampante nella finestra di Windows (anche *Microsoft Print to PDF* per farne un PDF). Il testo è a larghezza fissa e le righe troppo lunghe vanno a capo; in cima a ogni pagina ci sono il nome della scheda e la data, in fondo il numero di pagina.
 
@@ -299,6 +302,7 @@ Il menu resta aperto mentre sposti il mouse: si chiude scegliendo una voce, clic
 | Ctrl+Maiusc+Z | file cambiati dall'ultimo comando, con Annulla |
 | Ctrl+Maiusc+D | l'output dell'ultimo comando come tabella |
 | Ctrl+Maiusc+S | salva la conversazione della scheda |
+| Clic nel testo che stai scrivendo | sposta lì il cursore |
 | Ctrl+clic | apre l'indirizzo o il percorso sotto il mouse |
 | Ctrl+F1 | questa guida |
 | Maiusc+PagSu / PagGiù | scorre la cronologia dello schermo |

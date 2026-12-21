@@ -14,7 +14,7 @@ using System.Threading;
 
 namespace CorbolPrompt
 {
-    class LispSession : ISession
+    class LispSession : ISession, ICursorTo
     {
         public event Action<string> Output;
         public event Action<int> Exited;
@@ -169,6 +169,21 @@ namespace CorbolPrompt
         // blocchi dell'assistente con più forme)
         readonly object edLock = new object();
         readonly StringBuilder typeAhead = new StringBuilder();
+
+        // Clic nel testo: il cursore va lì
+        public void CursorTo(long line, int col)
+        {
+            int cols;
+            lock (term.Sync) cols = term.Cols;
+            lock (edLock)
+            {
+                if (mode == Mode.Evaluating) return;
+                int p = ClickMove.PosIn(buf, startLine, startCol, cols, line, col);
+                if (p < 0 || p == pos) return;
+                pos = p;
+                Render();
+            }
+        }
 
         public void Send(string keys)
         {

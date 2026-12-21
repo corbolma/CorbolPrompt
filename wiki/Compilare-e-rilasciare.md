@@ -28,6 +28,7 @@ Test: `test-lisp.bat` (il Lisp, `tests\LispTests.cs`) e `test-undo.bat` (l'Annul
 | `Ai.cs`, `AiLocal.cs` | servizi dell'assistente (Claude Code, API, compatibili OpenAI, locale) e impostazioni |
 | `Favorites.cs` | preferiti e finestra per gestirli |
 | `Undo.cs`, `UndoForm.cs` | Annulla dei comandi: copia di riserva della cartella, confronto a fine comando, annullamento; finestra dei cambiamenti e delle differenze |
+| `ClickMove.cs` | il clic che sposta il cursore nel testo che si scrive (`test-click.bat`) |
 | `SaveTab.cs` | salvare la conversazione: file di Claude Code, Markdown in HTML, schermo a colori |
 | `TableParse.cs`, `TableForm.cs`, `TableChart.cs` | l'output come tabella: riconoscimento delle colonne e dei tipi; finestra della tabella; grafico a barre |
 | `Lince.cs`, `LinceHtml.cs`, `LinceAgent.cs` | WebLince, il browser testuale: scaricamento e comandi della scheda; lettura dell'HTML e disegno della pagina (link numerati, tabelle); l'agente |

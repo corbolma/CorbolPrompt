@@ -12,7 +12,7 @@ if not exist "%CSC%" (
 cd /d "%~dp0"
 "%CSC%" /nologo /codepage:65001 /target:exe /out:tests\SaveTests.exe /main:CorbolPrompt.SaveTests ^
   /r:System.Core.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.VisualBasic.dll ^
-  SaveTab.cs Terminal.cs Undo.cs Lang.cs tests\SaveTests.cs
+  SaveTab.cs Terminal.cs ClickMove.cs Undo.cs Lang.cs tests\SaveTests.cs
 if errorlevel 1 (
   echo Compilazione dei test fallita.
   exit /b 1

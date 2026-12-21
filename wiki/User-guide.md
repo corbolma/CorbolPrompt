@@ -52,6 +52,9 @@ The **🔍 Find** button in the top bar, **Ctrl+Shift+F** (or right click → *F
 - **Aa** matches case.
 - **Esc** or **✕** closes the bar. The search follows the active tab and updates with new output.
 
+### Moving the cursor with the mouse
+A **click** in the text you are typing moves the cursor there, even when the command wraps over several lines. A click past the end goes to the end, one on the prompt to the beginning. It works in PowerShell, Command Prompt, Git Bash and WSL, Lisp, WebLince and Claude Code's input box. Dragging still selects, and a double click selects a word. On output already written, or while a command is running, a click moves nothing. Programs that use the mouse themselves (full-screen Claude Code, `vim` with `mouse=a`, `htop`) receive the click.
+
 ### Printing
 The **🖨** button in the top bar, right click → *Print...* or **⋯ → Print...** prints the **selected text**, if any, otherwise **the whole text of the tab** (including the history further up). First you choose the printer in the Windows dialog (also *Microsoft Print to PDF* to make a PDF). The text is fixed-width and lines that are too long wrap; each page has the tab name and the date at the top and the page number at the bottom.
 
@@ -299,6 +302,7 @@ The menu stays open while you move the mouse: it closes when you choose an item,
 | Ctrl+Shift+Z | files changed by the last command, with Undo |
 | Ctrl+Shift+D | the last command's output as a table |
 | Ctrl+Shift+S | save the tab's conversation |
+| Click in the text you are typing | moves the cursor there |
 | Ctrl+click | open the address or path under the mouse |
 | Ctrl+F1 | this guide |
 | Shift+PgUp / PgDn | scroll the screen history |

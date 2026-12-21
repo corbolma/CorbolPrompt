@@ -30,6 +30,7 @@ La guida completa è la [wiki del progetto](https://github.com/corbolma/CorbolPr
 | Ctrl+Maiusc+Z | file cambiati dall'ultimo comando, con Annulla |
 | Ctrl+Maiusc+D | l'output dell'ultimo comando come tabella |
 | Ctrl+Maiusc+S | salva la conversazione della scheda |
+| Clic nel testo che stai scrivendo | sposta lì il cursore |
 | Maiusc+PagSu/PagGiù, rotellina | scorre la cronologia dello schermo |
 | Ctrl++ / Ctrl+- / Ctrl+0, Ctrl+rotellina | dimensione del carattere |
 
@@ -48,6 +49,7 @@ La lingua si cambia dal menu ⋯ → Lingua, subito, senza chiudere le schede.
 `test-undo.bat` compila ed esegue i test dell'Annulla dei comandi (`tests\UndoTests.cs`): va lanciato dopo ogni modifica a `Undo.cs` o `UndoForm.cs`.
 `test-table.bat` compila ed esegue i test dell'output come tabella (`tests\TableTests.cs`, con gli output di prova in `tests\tables\`): va lanciato dopo ogni modifica a `TableParse.cs`, `TableForm.cs` o `TableChart.cs`.
 `test-save.bat` compila ed esegue i test di «Salva la conversazione»: va lanciato dopo ogni modifica a `SaveTab.cs`.
+`test-click.bat` compila ed esegue i test del clic che sposta il cursore: va lanciato dopo ogni modifica a `ClickMove.cs` o al mouse di `TermView.cs`.
 `test-lince.bat` compila ed esegue i test di WebLince (`tests\LinceTests.cs`): va lanciato dopo ogni modifica a `Lince.cs`, `LinceHtml.cs` o `LinceAgent.cs`; `test-lince.bat mostra pagina.html` stampa come WebLince disegna una pagina, `test-lince.bat rete` prova anche in rete, `test-lince.bat lisp "(…)"` valuta un'espressione Lisp (anche con l'IA vera, per esempio `ai-scrape`). I test comprendono gli attacchi noti (rimandi, rete locale, caratteri di controllo, JSON annidati, bombe gzip, link `file://`, siti sosia, comandi pericolosi), con un piccolo server HTTP locale.
 `test-ai.bat` compila ed esegue i test del motore comune dell'IA (`CorbolAi.cs`: servizi, segnaposti, guardiano, lettore in quarantena). `copy-shared.ps1` copia i file condivisi (`CorbolAi.cs`, `CorbolLink.cs`) nelle altre app Corbol e controlla che siano uguali.
 `make-icon.ps1` rigenera l'icona; `lang-check.ps1` aggiorna `lang\_template.txt` per le traduzioni.
