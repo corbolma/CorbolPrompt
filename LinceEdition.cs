@@ -164,6 +164,21 @@ namespace CorbolPrompt
             return any;
         }
 
+        // Come Anonymizer.HolderRx: [PC_1], [pc 1], PC_1
+        static readonly Regex Holder = new Regex(@"\[\s*[A-Za-z][A-Za-z_]*?[ _]\d+\s*\]|(?<![\w\[])[A-Z][A-Z_]*?_\d+(?![\w\]])");
+
+        // I segnaposti della risposta tornano veri solo se il valore era già scritto nelle notizie (web). Altrimenti una notizia
+        // che contiene «[PC_1]», o che chiede all'IA di scriverlo, farebbe comparire nel giornale il vero nome del PC
+        public static string Restore(string reply, string web, Anonymizer anon)
+        {
+            if (string.IsNullOrEmpty(reply)) return reply;
+            return Holder.Replace(reply, m =>
+            {
+                string real = anon.Restore(m.Value);
+                return web.IndexOf(real, StringComparison.OrdinalIgnoreCase) >= 0 ? real : m.Value;
+            });
+        }
+
         static NewsItem At(object n, List<NewsItem> sent)
         {
             int i;
@@ -382,7 +397,7 @@ namespace CorbolPrompt
             string language;
             try { language = CultureInfo.GetCultureInfo(L.Code).EnglishName; } catch (CultureNotFoundException) { language = "English"; }
 
-            var res = AskEditor(engine, NewsEditor.System(language), sb.ToString(), L.F("l'IA sceglie fra {0} notizie · {1} · Ctrl+C la ferma", "the AI is choosing among {0} stories · {1} · Ctrl+C stops it", sent.Count, AiCore.DisplayName(engine)));
+            var res = AskEditor(engine, NewsEditor.System(language), sb.ToString(), list, L.F("l'IA sceglie fra {0} notizie · {1} · Ctrl+C la ferma", "the AI is choosing among {0} stories · {1} · Ctrl+C stops it", sent.Count, AiCore.DisplayName(engine)));
             if (res.Cancelled || cancel) { Dim(L.T("Interrotto.", "Stopped.")); return null; }
             if (!res.Ok) return AllInstead(c, topic, L.T("Errore dell'assistente: ", "Assistant error: ") + CleanAi(res.Error));
             var picks = NewsEditor.Parse(res.Text, sent);
@@ -406,15 +421,25 @@ namespace CorbolPrompt
             return html;
         }
 
-        // Una richiesta all'IA, con una riga che dice cosa sta facendo; Ctrl+C la ferma
-        AiResult AskEditor(IAiEngine engine, string system, string user, string doing)
+        // Una richiesta all'IA, con una riga che dice cosa sta facendo; Ctrl+C la ferma. web = le notizie che contiene
+        AiResult AskEditor(IAiEngine engine, string system, string user, string web, string doing)
         {
             Emit("\x1b[90m… " + doing + "\x1b[0m");
             AskedAi = true;
             var stop = new CancellationTokenSource();
             agentCancel = stop;
             if (cancel) stop.Cancel();
-            try { return engine.Run(AiRequest.Simple(system, user), null, stop.Token); }
+            try
+            {
+                var req = AiRequest.Simple(system, user);
+                var anon = engine as AnonEngine;
+                if (anon == null) return engine.Run(req, null, stop.Token);
+                // parte con i segnaposti come sempre, ma i valori veri li rimette NewsEditor.Restore
+                var res = anon.Inner.Run(anon.Outgoing(req), null, stop.Token);
+                res.Text = NewsEditor.Restore(res.Text, web, anon.Anon);
+                res.Error = anon.Anon.Restore(res.Error);
+                return res;
+            }
             catch (Exception ex) { return new AiResult { Error = ex.Message }; }
             finally { agentCancel = null; Emit("\r\x1b[2K"); }
         }
@@ -442,7 +467,7 @@ namespace CorbolPrompt
             }
             if (!any) return true;
             sb.Append(tag).Append(">>>\nReply with only the JSON object.");
-            var res = AskEditor(engine, NewsEditor.SummarySystem(language), sb.ToString(), L.F("l'IA riassume {0} articoli · Ctrl+C la ferma", "the AI is summarizing {0} articles · Ctrl+C stops it", picks.Count(p => p.Article != null)));
+            var res = AskEditor(engine, NewsEditor.SummarySystem(language), sb.ToString(), sb.ToString(), L.F("l'IA riassume {0} articoli · Ctrl+C la ferma", "the AI is summarizing {0} articles · Ctrl+C stops it", picks.Count(p => p.Article != null)));
             if (res.Cancelled || cancel) return false;
             if (!res.Ok || !NewsEditor.ReadSummaries(res.Text, picks))
                 Dim((res.Ok ? L.T("L'IA non ha risposto come doveva.", "The AI did not answer as it should.") : L.T("Errore dell'assistente: ", "Assistant error: ") + CleanAi(res.Error)) + " " + L.T("Restano i sommari delle testate.", "The sources' own summaries stay."));
@@ -450,10 +475,9 @@ namespace CorbolPrompt
         }
 
         // Il testo principale di un articolo, o null se non si apre o se c'è troppo poco testo (abbonamento, pagina in JavaScript).
-        // Il collegamento lo decide la testata e qui si apre da solo: da un sito di internet niente indirizzi della rete locale
         string ArticleText(NewsItem item, int room)
         {
-            var f = FetchNews(item.Url, new NetFence { NoPrivate = !NetFence.IsLocalHost(new Uri(item.Source.Url).Host) });
+            var f = FetchNews(item.Url, item.Source.Url);
             if (f.Error != null || f.Status >= 400 || f.Text == null || !f.IsHtml) return null;
             string text = LincePage.Render(f.Text, f.Url, 100, false, false).PlainText.Trim();
             return text.Length < 400 ? null : text.Length > room ? text.Substring(0, room) + "…" : text;

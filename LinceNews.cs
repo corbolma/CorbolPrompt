@@ -474,7 +474,7 @@ namespace CorbolPrompt
         List<NewsItem> ReadSource(NewsSource src, DateTime now, out string error)
         {
             string title;
-            var f = FetchNews(src.Url);
+            var f = FetchNews(src.Url, src.Url);
             error = f.Error ?? (f.Status >= 400 ? f.Status + " " + HtmlDoc.Clean(f.StatusText) : null);
             if (error != null) return null;
             var all = NewsFeed.Parse(f.Text, f.Url, out title);
@@ -482,9 +482,17 @@ namespace CorbolPrompt
             return NewsFeed.Recent(all, src, now);
         }
 
-        // Come Fetch, ma in più thread insieme e senza i cookie della navigazione
-        LinceFetch FetchNews(string url, NetFence fence = null)
+        // Feed e articoli si aprono da soli, e i rimandi e i collegamenti li decide il sito: da una testata di internet
+        // niente indirizzi del computer o della rete locale. Una testata che è già nella rete locale l'ha scelta l'utente
+        internal static NetFence NewsFence(string sourceUrl)
         {
+            return new NetFence { NoPrivate = !NetFence.IsLocalHost(new Uri(sourceUrl).Host) };
+        }
+
+        // Come Fetch, ma in più thread insieme, senza i cookie della navigazione e con il recinto della testata sourceUrl
+        LinceFetch FetchNews(string url, string sourceUrl)
+        {
+            var fence = NewsFence(sourceUrl);
             HttpWebRequest mine = null;
             var f = LinceFetch.Get(url, null, new CookieContainer(), r => { lock (newsRequests) { mine = r; newsRequests.Add(r); } if (cancel) r.Abort(); }, fence);
             lock (newsRequests) newsRequests.Remove(mine);
@@ -589,7 +597,7 @@ namespace CorbolPrompt
             for (int step = 0; step < 2 && feedUrl != null; step++)
             {
                 Dim(L.F("Apro {0}…", "Opening {0}…", feedUrl));
-                var f = FetchNews(feedUrl);
+                var f = FetchNews(feedUrl, url);
                 if (cancel) { Dim(L.T("Interrotto.", "Stopped.")); return 130; }
                 string err = f.Error ?? (f.Status >= 400 ? f.Status + " " + HtmlDoc.Clean(f.StatusText) : null);
                 if (err != null) { Fail(L.T("Errore: ", "Error: ") + err); return 1; }
